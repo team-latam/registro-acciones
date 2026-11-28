@@ -349,6 +349,57 @@ for(const [nombre, opc] of [["celular", { viewport: { width: 390, height: 844 } 
   await p.close();
 }
 
+/* ----- Detalles que se escapaban: el color, el nombre guardado, cuándo no hay link, el doble toque y la lista ----- */
+{
+  const { p, errores } = await entrar(b, ADMIN, "Benny Rosenthal", { base: base() });
+  await tab(p, "gastos"); await p.waitForSelector(".gastos-view");
+  eq("la lista de un solo lugar: cada tarjeta dice su fecha y cuántos gastos", await textos(p, '.gastos-view [data-action="gastos-abrir-rendicion"]'),
+    ["🧳 Visita a Montañita 19 de nov de 2026 · 3 gastos Abierta USD 153.00", "🧳 Visita a Guayaquil 16 de nov de 2026 · 3 gastos Abierta USD 545.00"]);
+  await abrir(p, "rg");
+  // El doble toque en «Unir los destinos» no junta dos veces
+  await p.click('[data-action="gxv-abrir"]'); await p.waitForSelector("#viajeOverlay:not([hidden])"); await p.check('[data-vsel="pm"]');
+  await p.evaluate(() => { const x = document.querySelector('[data-action="gxv-sumar"]'); x.click(); x.click(); });
+  await hasta(p, () => document.getElementById("viajeOverlay").hidden); await p.waitForTimeout(200);
+  eq("el doble toque en «Unir los destinos» llama una sola vez a la base", await p.evaluate(() => window.__sb.rpc.filter(r => r[0] === "gastos_destino_sumar").length), 1);
+  const colores = await p.$$eval(".gx-vdest i", l => l.map(e => e.style.background));
+  eq("los colores: el primer destino es el primero de la paleta, el segundo el segundo, y «Todo el viaje» es gris", [colores, await p.evaluate(() => getComputedStyle(document.querySelector(".gx-dest")).getPropertyValue("--d"))],
+    [["rgb(26, 159, 184)", "rgb(194, 122, 18)"], "#1a9fb8"]);
+  await p.click('[data-action="gxv-vista"][data-vista="aparte"]');
+  await p.evaluate(() => document.querySelector('.gx-filas .gx-fila[data-id="e1"]').click()); await p.waitForSelector("#gxDestinoDe");
+  await p.click('#gxDestinoDe [data-destino=""]'); await p.click('[data-action="gasto-guardar"][data-confirmar="1"]'); await hasta(p, () => document.getElementById("gastoOverlay").hidden); await p.waitForTimeout(200);
+  eq("…y la etiqueta de «Todo el viaje» es gris", await p.evaluate(() => getComputedStyle(document.querySelector('.gx-filas .gx-fila[data-id="e1"] .gx-dest')).getPropertyValue("--d")), "#6b7f84");
+  eq("sin errores", errores, []);
+  await p.close();
+}
+{
+  // Una actividad borrada de la Agenda: el destino sigue con el nombre que se guardó, y un día solo se muestra como un día
+  const { p, errores } = await entrar(b, ADMIN, "Benny Rosenthal", { base: base({ extra: b => {
+    b.posts = b.posts.filter(x => x.id !== "pm");
+    b.posts.push(post({ id: "pd", title: "Visita a Salta", start: "2026-11-25", end: "2026-11-25", a: 0 }));
+    b.gastos_destinos = [{ id: "d1", rendicion_id: "rg", autor: ADMIN, post_id: "pg", titulo: "Visita a Guayaquil", creado_el: hace(7) },
+      { id: "d2", rendicion_id: "rg", autor: ADMIN, post_id: null, titulo: "Visita a Montañita", creado_el: hace(7) }, { id: "d3", rendicion_id: "rg", autor: ADMIN, post_id: "pd", titulo: "Visita a Salta", creado_el: hace(6) }];
+    b.gastos_rendiciones = b.gastos_rendiciones.filter(r => r.id === "rg");
+    b.gastos = b.gastos.map(g => ({ ...g, rendicion_id: "rg", destino_id: g.id <= "e3" ? "d1" : "d2" }));
+  } }) });
+  await abrir(p, "rg");
+  eq("una actividad borrada: el destino sigue con el nombre guardado (y va al final: no tiene fecha)", [await titulo(p), await textos(p, ".gx-vdest")], ["Guayaquil, Salta y Montañita", ["Guayaquil 16 nov – 18 nov", "Salta 25 nov ✕", "Montañita ✕"]]);
+  eq("…y su etiqueta en cada gasto", (await textos(p, ".gx-filas .gx-fila .gx-dest")).slice(3), ["Montañita", "Montañita", "Montañita"]);
+  eq("sin errores", errores, []);
+  await p.close();
+}
+{
+  // Cuándo NO hay link para sumar un destino: la rutina, una rendición ya mandada y cuando no hay otra actividad
+  const sinLink = async (nombre, opc, id) => {
+    const { p, errores } = await entrar(b, ADMIN, "Benny Rosenthal", { base: base({ extra: opc }) });
+    await abrir(p, id);
+    eq(nombre, [await p.evaluate(() => !!document.querySelector('[data-action="gxv-abrir"]')), errores], [false, []]);
+    await p.close();
+  };
+  await sinLink("sin link: la rutina del mes no tiene destinos", b => { b.gastos_rendiciones.push(ren({ id: "rr", rutina_mes: "2026-11-01" })); }, "rr");
+  await sinLink("sin link: una rendición ya mandada (de un solo lugar) no se junta", b => { b.gastos_rendiciones.find(r => r.id === "rg").estado = "enviada"; }, "rg");
+  await sinLink("sin link: si no hay ninguna otra actividad para sumar, no se ofrece", b => { b.posts = b.posts.filter(x => x.id === "pg"); b.gastos_rendiciones = b.gastos_rendiciones.filter(r => r.id === "rg"); b.gastos = b.gastos.filter(g => g.rendicion_id === "rg"); }, "rg");
+}
+
 /* ----- Lo que se rechaza y lo que no se toca ----- */
 {
   const { p, errores } = await entrar(b, ADMIN, "Benny Rosenthal", { base: base({ extra: b => { b.gastos_rendiciones.find(r => r.id === "rm").total_manual = { USD: 10 }; } }) });
