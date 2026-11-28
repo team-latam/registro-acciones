@@ -21,6 +21,7 @@ insert into esperadas values
   ('es_admin_fijo()',                       true, true),
   ('es_admin_rol()',                        true, true),
   ('puede_gestionar_brujula()',             true, true),   -- Brújula (30-brujula.sql, 23/11/2026): admin fijo o de rol; solo un sí o un no sobre quien llama
+  ('puede_gestionar_gastos_drive()',        false, true),  -- Gastos, copia a Drive (31-gastos-drive.sql, 28/11/2026): admin fijo o de rol; solo un sí o un no sobre quien llama
   ('es_finanzas()',                         true, true),   -- Finanzas (19/11/2026): solo devuelve si quien llama tiene ese rol
   ('es_gestor_gastos()',                    true, true),   -- admin fijo, admin por rol o Finanzas: solo un sí o un no
   ('puede_escribir()',                      true, true),
@@ -93,6 +94,10 @@ insert into esperadas values
   -- Gastos (27-gastos.sql): cortan adentro si no es tuyo o no sos admin.
   ('gastos_comentar(uuid, text)',           false, true),  -- solo en un gasto propio (o un admin); con el correo de quien llama
   ('gastos_cuenta(text)',                   false, true),  -- la cuenta corriente propia; la de otra persona, solo un admin
+  ('gastos_drive_destino(uuid)',            false, true),  -- solo en un gasto propio (o un gestor); contesta null si no es de quien llama; lee los ID de las carpetas de Drive solo para esa copia
+  ('gastos_drive_marcar(uuid, text, text, text)', false, true),  -- solo en un gasto propio (o un gestor): anota cómo salió la copia; es lo único que escribe gastos_drive
+  ('gastos_drive_por_copiar(integer)',       false, true),  -- los ids de los gastos propios (o, un gestor, de todos) que faltan copiar; hasta 50
+  ('gastos_drive_puede(text)',               false, true),  -- solo dice si quien llama puede ver los gastos de esa persona (lo mismo que las políticas de gastos)
   ('gastos_importar(uuid, jsonb, jsonb)',    false, true),  -- solo un admin; el importador de gastos históricos
   ('gastos_importar_deshacer(uuid)',         false, true),  -- solo un admin; deshace una tanda importada
   ('gastos_movimiento_confirmar(uuid)',     false, true),  -- admin
