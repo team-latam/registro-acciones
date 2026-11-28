@@ -131,8 +131,10 @@ tocan eventos, comentarios ni la Agenda); se hace por etapas chicas; Drive y el 
 - Toldot **repite esa forma**: lo que ya existe lo usa tal cual y lo que falta (un año nuevo, una persona, un viaje) lo crea con el mismo nombre. El archivo se llama
   `D-M-AAAA - Concepto - Actividad.pdf` (ya decidido arriba).
 - La carpeta de cada persona **la elige un administrador una sola vez, de una lista** (los nombres cambian de una carpeta a otra, con y sin tilde: no se adivinan).
-- A decidir: **dónde** (carpeta nueva solo para Toldot, con la misma forma por dentro, que es lo recomendado porque la cuenta no ve los sueldos; o dentro de «Control de Gastos», como hoy,
-  con esa exposición), **cómo se llama la carpeta de un viaje** (como hoy) y **en qué mes va un viaje** (el de su inicio; la rutina, en su mes).
+- **Decidido por el usuario el 28/11/2026:** (1) las copias van **dentro de «Control de Gastos», como hoy** (se le ofreció una carpeta nueva solo para Toldot, que era lo recomendado
+  porque así la cuenta no ve los sueldos; eligió las carpetas de hoy sabiendo que la cuenta puede abrir las planillas que hay en la de cada persona, incluida la del sueldo: Toldot
+  nunca las abre, y cada enero hay que compartirle la carpeta del año nuevo); (2) la carpeta de un viaje se llama **«Lugar»**, o **«Lugar - Persona»** cuando el viaje es de otra
+  persona, igual que hoy; (3) un viaje va en **el mes en que empieza** (la rutina, en su mes).
 - «Sin vincular»: no se copia hasta que tenga destino; queda en el sistema.
 - **Primero en el sistema, la copia sigue sola:** si Google falla, el comprobante no se pierde, queda «pendiente» y se reintenta; la pantalla lo dice.
 - La función de Supabase (como la de Brújula) pide la sesión, le pregunta a la base si esa persona puede ver ese comprobante y arma el destino **desde la base**,
