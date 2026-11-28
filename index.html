@@ -27052,7 +27052,7 @@ function opcionesDeVinculo(g, actual){
   // Un viaje con varios destinos es UNA opción (con el nombre del viaje, en el lugar de su primera actividad): sus otros destinos no se ofrecen aparte.
   const enViaje = new Map();
   misRendiciones().filter(esViaje).forEach(rv => destinosDe(rv.id).forEach(d => { if(d.postId) enViaje.set(d.postId, rv); }));
-  const opAct = p => { const rv = enViaje.get(p.id); return rv && rv.postId !== p.id ? "" : op("post:" + p.id, `${rv ? tituloRendicion(rv) : p.title || t("Sin título","Untitled","Sem título","ללא כותרת")} · ${fmtDate(p.startDate || p.date)}`); };
+  const opAct = p => { const rv = enViaje.get(p.id); return rv && rv.postId !== p.id ? "" : op("post:" + p.id, `${rv ? tituloRendicion(rv) : p.title || t("Sin título","Untitled","Sem título","ללא כותרת")} · ${rv ? fechaCortaDe(String(p.startDate || p.date).slice(0, 10)) : fmtDate(p.startDate || p.date)}`); };
   return `<option value=""${!actual ? " selected" : ""}>${esc(t("Sin vincular (la asigno después)","Not linked yet (I'll assign it later)","Sem vínculo (atribuo depois)","לא משויך (אשייך אחר כך)"))}</option>
     <optgroup label="${esc(t("La rutina del mes","The month's routine","A rotina do mês","השגרה של החודש"))}">${[...meses].sort().reverse().map(m => op("mes:" + m, t("Rutina de {m}","Routine for {m}","Rotina de {m}","שגרה של {m}",{ m: nombreDeMes(m) }))).join("")}</optgroup>
     ${mias.length || huerfana ? `<optgroup label="${esc(t("Mis actividades","My activities","Minhas atividades","הפעילויות שלי"))}">${huerfana ? op(actual, tituloRendicion(huerfana)) : ""}${mias.map(opAct).join("")}</optgroup>` : ""}
