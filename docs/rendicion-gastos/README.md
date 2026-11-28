@@ -139,7 +139,7 @@ las de los meses se llaman «01. Enero» … «12. Diciembre», y en la carpeta 
   con una palabra que explica por qué (`sin-registro`, `permiso`, `carpeta`…). Cada archivo lleva marcado de qué gasto es, así un reintento no lo sube dos veces.
 - La función de Supabase `gastos-drive` pide la sesión, le pregunta a la base si esa persona puede ver ese comprobante y arma el destino **desde la base** (la carpeta «Registro»,
   los nombres de quien cargó el gasto, la fecha y el nombre del viaje), nunca desde lo que mande el navegador. El ID de «Registro» vive en la base, no en el repo (es público).
-- Base: `supabase/31-gastos-drive.sql` (192 comprobaciones en `supabase/pruebas/71-gastos-drive.sql`); pieza que copia: `supabase/functions/_compartido/gastos_drive.mjs`; función:
+- Base: `supabase/31-gastos-drive.sql` (160 comprobaciones en `supabase/pruebas/71-gastos-drive.sql`); pieza que copia: `supabase/functions/_compartido/gastos_drive.mjs`; función:
   `gastos_drive_funcion.mjs`. Rompe-código: 97 % la pieza, 99 % la función; las que quedan son equivalentes.
 
 **Lo que falta de la etapa 2:** la pantalla de administración (la carpeta «Registro», «Así se copiaría» con gastos de verdad, «Cómo va» y el botón «Copiar también lo anterior»),
