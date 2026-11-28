@@ -142,9 +142,19 @@ las de los meses se llaman «01. Enero» … «12. Diciembre», y en la carpeta 
 - Base: `supabase/31-gastos-drive.sql` (160 comprobaciones en `supabase/pruebas/71-gastos-drive.sql`); pieza que copia: `supabase/functions/_compartido/gastos_drive.mjs`; función:
   `gastos_drive_funcion.mjs`. Rompe-código: 97 % la pieza, 99 % la función; las que quedan son equivalentes.
 
-**Lo que falta de la etapa 2:** la pantalla de administración (la carpeta «Registro», «Así se copiaría» con gastos de verdad, «Cómo va» y el botón «Copiar también lo anterior»),
-la marca «Copiado a Drive / Pendiente / Falta algo» en cada gasto, y que la app llame sola a la función al confirmar un gasto y al abrir Gastos (para reintentar lo pendiente).
-Después, las capturas para el OK del usuario y recién ahí `main`: ahí GitHub carga la llave y publica la función, y **nada se copia hasta que el admin prenda el interruptor**.
+**La pantalla (hecha en la rama, `index.html`, probada en `herramientas/pruebas/gastos_drive_ui_test.mjs`, 46 comprobaciones):**
+- **Administración › Gastos › «Copia a Drive»** (solo admin): el interruptor (apagado; no se puede prender hasta cargar «Registro»), el link de la carpeta «Registro» (se pega y se
+  toca «Comprobar»; guarda el ID, no el link, y si no sirve lo dice con palabras), «Así se copiaría» (a dónde iría cada comprobante de verdad, con en negrita lo que Toldot crearía,
+  sin crear nada), «Cómo va» (copiados, pendientes y sin copiar, con «Reintentar ahora») y el botón **«Copiar también lo anterior»** (pregunta antes; lo cargado antes de prender no
+  se copia solo).
+- **Una marca en cada gasto** (☁ Copiado a Drive / Pendiente / Sin copiar), que ve quien ve el gasto. Sin ninguna copia hecha no aparece nada.
+- **Copia automática:** cada vez que cambian los gastos, si hay uno con comprobante ya confirmado que todavía no se miró, la app le pregunta a la base qué falta copiar y lo copia de a uno
+  (una sola vez por gasto en cada sesión; con la copia apagada la base no dice nada y no se llama a la función). Lo pendiente de una vez anterior se reintenta al abrir Gastos. Nunca
+  hay un cartel: lo que no sale queda anotado y se ve en la marca.
+- Los textos nuevos están en los cuatro idiomas; **el hebreo hay que mostrárselo a una persona que lo lea antes de que lo vea el equipo** (como se hizo con Brújula).
+
+**Falta para cerrar la etapa 2:** las capturas para el OK del usuario y, con su OK, `main` (ahí GitHub carga la llave y publica la función; **nada se copia hasta que el admin prenda el
+interruptor**). Después, la primera prueba real: pegar «Registro», mirar «Así se copiaría» con gastos de verdad, prender y confirmar que un comprobante nuevo llega a su carpeta.
 
 **Pendiente de decidir:** cuándo un viaje es «de otra persona» (el nombre «Lugar - Persona» de las carpetas de hoy); por ahora la función lo soporta pero la base manda siempre «propio».
 Y los comprobantes de la cuenta corriente (recibos de adelantos y cambios de moneda), que van en otras rutas del bucket, todavía no se copian.

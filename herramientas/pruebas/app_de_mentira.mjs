@@ -140,6 +140,14 @@ const GASTOS = () => {
     gastos_comentarios: [
       { id: "gc1", gasto_id: "gx7", autor: ADMIN, texto: "Falta la factura: ¿la podés subir de nuevo?", creado_el: hace(1) },
     ],
+    // La copia a Drive (31-gastos-drive.sql), prendida y con «Registro» cargada: tres gastos de la visita a Montevideo con su estado (así las
+    // pantallas muestran la tarjeta de Administración › Gastos con «Cómo va» y las marcas de cada gasto).
+    gastos_drive_ajustes: [{ una: true, activo: true, activo_desde: hace(20), registro: "RegistroDeLaOrg0AbCd", cambiado_el: hace(20), cambiado_por: ADMIN }],
+    gastos_drive: [
+      { gasto_id: "gx1", estado: "copiado", drive_id: "ArchivoEnDriveGx1", motivo: null, intentos: 1, ultimo_intento: hace(2), copiado_el: hace(2) },
+      { gasto_id: "gx2", estado: "pendiente", drive_id: null, motivo: "google", intentos: 2, ultimo_intento: hace(1), copiado_el: null },
+      { gasto_id: "gx3", estado: "error", drive_id: null, motivo: "permiso", intentos: 1, ultimo_intento: hace(1), copiado_el: null },
+    ],
     // Un cambio de moneda en Montevideo (etapa 4): USD 100 por UYU 3,950, ya con la comisión.
     gastos_cambios: [
       { id: "cb1", rendicion_id: "ren_mvd", autor: ADMIN, fecha: dia(130), entregado_moneda: "USD", entregado_monto: 100, recibido_moneda: "UYU", recibido_monto: 3950,

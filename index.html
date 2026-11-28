@@ -9783,6 +9783,12 @@ function crearSupabaseStore(sb, opciones = {}){
       body: JSON.stringify(cuerpo) });
     return { res, r: await res.json().catch(()=>null) };
   };
+  // La copia de comprobantes a Drive (supabase/functions/_compartido/gastos_drive_funcion.mjs): igual, los errores llevan `codigo`.
+  const llamarGastosDrive = async pedido => {
+    const { res, r } = await llamarFuncion("gastos-drive", pedido);
+    if(!res.ok || !r){ const e = new Error(`gastos-drive ${res.status}`); e.codigo = (r && r.error) || "google"; throw e; }
+    return r;
+  };
   // Brújula (supabase/functions/_compartido/brujula.mjs): lo que la función contesta con error viaja como Error con `codigo`.
   const llamarBrujula = async pedido => {
     const { res, r } = await llamarFuncion("brujula", pedido);
@@ -10591,6 +10597,31 @@ function crearSupabaseStore(sb, opciones = {}){
         if(carpetas.length) revienta(await sb.from("brujula_paquete_carpetas").insert(carpetas.map(carpeta => ({ id: nuevoUuid(), paquete: pid, carpeta }))));
       },
       async paqueteBorrar(id){ revienta(await sb.from("brujula_paquetes").delete().eq("id", id)); },
+    },
+
+    // ---- La copia de los comprobantes de Gastos a Drive (31-gastos-drive.sql y la función `gastos-drive`) ----
+    // Cómo va la copia de cada gasto lo ve quien ve el gasto (la base filtra); los ajustes (el interruptor y la carpeta «Registro»),
+    // solo un admin. Copiar, mirar a dónde iría y comprobar el link van por la función, con la sesión de quien llama.
+    gastosDrive: {
+      async estados(){
+        const { data, error } = await sb.from("gastos_drive").select("gasto_id,estado,motivo,intentos");
+        if(error) throw error;
+        return (data || []).map(aObjeto);
+      },
+      async ajustes(){
+        const { data, error } = await sb.from("gastos_drive_ajustes").select("*");
+        if(error) throw error;
+        return data && data[0] ? aObjeto(data[0]) : null;
+      },
+      async guardarAjustes(patch){ revienta(await sb.from("gastos_drive_ajustes").update(patch).eq("una", true)); },
+      comprobar: link => llamarGastosDrive({ accion: "comprobar-registro", link }),
+      previsualizar: gasto => llamarGastosDrive({ accion: "previsualizar", gasto }),
+      copiar: gasto => llamarGastosDrive({ accion: "copiar", gasto }),
+      async porCopiar(limite, anteriores){
+        const { data, error } = await sb.rpc("gastos_drive_por_copiar", { p_limite: limite, p_anteriores: !!anteriores });
+        if(error) throw error;
+        return data || [];
+      },
     },
 
     // ---- El informe mensual (23-informe-mensual.sql) ----
@@ -25773,6 +25804,188 @@ function applyGastosConfig(cfg){
   }
 }
 
+/* ----- La copia de los comprobantes a Drive (etapa 2; supabase/31-gastos-drive.sql y la función `gastos-drive`) -----
+   El comprobante se guarda primero en Toldot y se copia solo a Drive, apenas se confirma el gasto. Un admin le dice a Toldot UNA
+   carpeta, «Registro»; todo lo demás (el año, «Control de Gastos», la carpeta de cada persona, el mes y el viaje) lo crea la función
+   si falta (docs/rendicion-gastos/README.md, «Etapa 2»). Acá: la tarjeta de Administración › Gastos, la marca de cada gasto y la
+   copia automática. La copia nunca avisa con un cartel: si algo no sale queda anotado (pendiente o sin copiar) y se ve en la marca. */
+let gastosDrive = { estados: new Map(), ajustes: null, cargado: false, cargando: false, editando: false, link: "", comprobando: false, resultado: "",
+  ejemplos: null, ejemplosCargando: false, anteriores: null, copiando: false, error: "", consultados: new Set(), enCurso: new Set(), aviso: "" };
+const gastosDriveNuevo = () => ({ estados: new Map(), ajustes: null, cargado: false, cargando: false, editando: false, link: "", comprobando: false, resultado: "",
+  ejemplos: null, ejemplosCargando: false, anteriores: null, copiando: false, error: "", consultados: new Set(), enCurso: new Set(), aviso: "" });
+const driveActivo = () => !!(gastosDrive.ajustes && gastosDrive.ajustes.activo);
+// Lee cómo va la copia de cada gasto (cada uno ve lo suyo; un admin, todo) y, si es admin, los ajustes. Sin esperar: una falla acá no
+// rompe Gastos (queda sin marcas).
+async function cargarGastosDrive(){
+  if(gastosDrive.cargando || !store || !store.gastosDrive) return;
+  gastosDrive.cargando = true;
+  try{
+    const filas = await store.gastosDrive.estados();
+    gastosDrive.estados = new Map(filas.map(f => [f.gastoId, f]));
+    if(isAdmin()){ const a = await store.gastosDrive.ajustes(); gastosDrive.ajustes = a || { activo: false, registro: null }; }
+  }catch(err){ console.error("No se pudo leer la copia a Drive:", err); }
+  gastosDrive.cargando = false; gastosDrive.cargado = true; scheduleRender();
+}
+// Copia un comprobante (la función se lo pregunta todo a la base) y vuelve a leer cómo quedó. En silencio.
+async function copiarAGastosDrive(id){
+  if(gastosDrive.enCurso.has(id)) return null;
+  gastosDrive.enCurso.add(id);
+  let r = null;
+  try{ r = await store.gastosDrive.copiar(id); }
+  catch(err){ console.error("No se pudo copiar el comprobante a Drive:", err); }
+  gastosDrive.enCurso.delete(id);
+  return r;
+}
+// Los comprobantes que faltan copiar (la base dice cuáles: solo lo nuevo, o lo pendiente de antes) uno por uno.
+async function copiarPendientesDeDrive(anteriores){
+  const ids = await store.gastosDrive.porCopiar(50, anteriores);
+  let n = 0;
+  for(const id of ids){ if(!gastosVisible()) break; if((await copiarAGastosDrive(id))) n++; }
+  const filas = await store.gastosDrive.estados();
+  gastosDrive.estados = new Map(filas.map(f => [f.gastoId, f]));
+  scheduleRender();
+  return n;
+}
+// Cada vez que cambian los gastos: si hay uno con comprobante, ya confirmado, en una rendición y que todavía no se miró, se le pregunta
+// a la base qué falta copiar (una sola vez por gasto en esta sesión: no se vuelve a preguntar por lo mismo).
+let driveTimer = null;
+function driveAlCambiar(){
+  if(!gastosDatos || !gastosDrive.cargado || gastosDrive.copiando) return;
+  const candidatos = gastosDatos.gastos.filter(g => g.archivo && g.estado !== "borrador" && g.rendicionId && !gastosDrive.consultados.has(g.id)
+    && (!gastosDrive.estados.has(g.id) || gastosDrive.estados.get(g.id).estado === "pendiente"));
+  if(!candidatos.length) return;
+  clearTimeout(driveTimer);
+  driveTimer = setTimeout(async () => {
+    driveTimer = null;
+    if(!gastosVisible()) return;
+    candidatos.forEach(g => gastosDrive.consultados.add(g.id));
+    gastosDrive.copiando = true;
+    try{ await copiarPendientesDeDrive(false); }catch(err){ console.error("No se pudo copiar a Drive:", err); }
+    gastosDrive.copiando = false;
+  }, 1200);
+}
+const textoDeCasoDeRegistro = caso => ({
+  link: t("Ese no es el link de una carpeta de Drive.","That isn't a link to a Drive folder.","Esse não é o link de uma pasta do Drive.","זה לא קישור לתיקייה ב-Drive."),
+  sinpermiso: t("La cuenta de Gastos no puede escribir ahí. Compartí esa carpeta con la cuenta de Gastos, como Editor.","The Expenses account can't write there. Share that folder with the Expenses account as Editor.","A conta de Despesas não consegue escrever aí. Compartilhe essa pasta com a conta de Despesas, como Editor.","חשבון ההוצאות לא יכול לכתוב שם. שתפו את התיקייה עם חשבון ההוצאות כעורך."),
+  nocarpeta: t("Eso no es una carpeta.","That isn't a folder.","Isso não é uma pasta.","זו לא תיקייה."),
+  papelera: t("Esa carpeta está en la papelera.","That folder is in the trash.","Essa pasta está na lixeira.","התיקייה הזו בפח האשפה."),
+})[caso] || t("No se pudo comprobar ahora. Probá de nuevo en un rato.","Couldn't check right now. Try again in a while.","Não foi possível verificar agora. Tente de novo daqui a pouco.","לא ניתן היה לבדוק עכשיו. נסו שוב עוד מעט.");
+function chipDeDrive(g){
+  const e = gastosDrive.estados.get(g.id);
+  if(!e) return "";
+  const [txt, cls] = e.estado === "copiado" ? [t("☁ Copiado a Drive","☁ Copied to Drive","☁ Copiado no Drive","☁ הועתק ל-Drive"), "bien"]
+    : e.estado === "pendiente" ? [t("☁ Pendiente","☁ Pending","☁ Pendente","☁ ממתין"), "aviso"]
+    : [t("☁ Sin copiar","☁ Not copied","☁ Não copiado","☁ לא הועתק"), "mal"];
+  return `<span class="gx-chip gx-${cls}" data-drive="${esc(e.estado)}">${esc(txt)}</span>`;
+}
+const cuentaDeDrive = () => { const c = { copiado: 0, pendiente: 0, error: 0 }; gastosDrive.estados.forEach(e => { if(c[e.estado] !== undefined) c[e.estado]++; }); return c; };
+const nDe = (n, uno, otros) => n === 1 ? uno : otros;
+// Un gasto para mostrar a dónde iría: de los confirmados con comprobante, los tres más recientes.
+const gastosDeEjemplo = () => (gastosDatos ? gastosDatos.gastos : []).filter(g => g.archivo && g.estado !== "borrador" && g.rendicionId)
+  .sort((a, b) => String(b.fecha || "").localeCompare(String(a.fecha || ""))).slice(0, 3);
+function renderEjemploDeDrive(x){
+  if(!x.ok) return `<div class="setting-row"><span class="setting-icon" aria-hidden="true">🧾</span><div class="setting-text"><div class="setting-label">${esc(x.titulo)}</div>
+    <div class="setting-sub">${esc(({ "sin-fecha": t("Falta la fecha del gasto.","The expense has no date.","Falta a data da despesa.","חסר תאריך להוצאה."), "sin-registro": t("Falta cargar la carpeta «Registro».","The “Registro” folder isn't set yet.","Falta definir a pasta «Registro».","תיקיית «Registro» עדיין לא הוגדרה.") })[x.falta] || t("No se pudo mirar Drive ahora.","Couldn't look at Drive right now.","Não foi possível olhar o Drive agora.","לא ניתן היה לבדוק את Drive עכשיו."))}</div></div></div>`;
+  const faltan = x.ruta ? x.ruta.filter(p => !p.existe) : [];
+  const chip = !x.ruta ? "" : !faltan.length ? gxChip([t("✓ Todo está","✓ All there","✓ Tudo está","✓ הכול קיים"), "bien"])
+    : gxChip([nDe(faltan.length, t("Se crea 1 carpeta","1 folder will be created","Será criada 1 pasta","תיווצר תיקייה אחת"), t("Se crean {n} carpetas","{n} folders will be created","Serão criadas {n} pastas","ייווצרו {n} תיקיות",{ n: faltan.length })), "neutro"]);
+  return `<div class="setting-row"><span class="setting-icon" aria-hidden="true">🧾</span><div class="setting-text"><div class="setting-label">${esc(x.nombre)}</div>
+    <div class="setting-sub">${x.ruta ? x.ruta.map(p => p.existe ? esc(p.nombre) : `<b>${esc(p.nombre)}</b>`).join(" › ") : ""}</div></div>${chip}</div>`;
+}
+function renderTarjetaDeDrive(){
+  const G = gastosDrive, a = G.ajustes;
+  if(!a) return "";
+  const hayRegistro = !!a.registro, c = cuentaDeDrive();
+  const filaRegistro = hayRegistro && !G.editando
+    ? `<div class="setting-row"><span class="setting-icon" aria-hidden="true">📁</span>
+        <div class="setting-text"><div class="setting-label">${t("Carpeta «Registro»","“Registro” folder","Pasta «Registro»","תיקיית «Registro»")}</div>
+          <div class="setting-sub">${t("Toldot crea adentro lo que falte: el año, la carpeta de cada persona, el mes y el viaje.","Toldot creates whatever is missing inside: the year, each person's folder, the month and the trip.","O Toldot cria dentro o que faltar: o ano, a pasta de cada pessoa, o mês e a viagem.","Toldot יוצר בפנים את מה שחסר: השנה, תיקיית כל אדם, החודש והנסיעה.")}</div></div>
+        ${gxChip([t("✓ Lista","✓ Ready","✓ Pronta","✓ מוכנה"), "bien"])}<button type="button" class="gx-link" data-action="gd-cambiar">${t("Cambiar","Change","Alterar","שינוי")}</button></div>`
+    : `<div class="setting-row gx-tipo-nuevo"><input type="text" id="gdLink" maxlength="300" value="${esc(G.link)}" placeholder="${esc(t("Pegá el link de la carpeta «Registro»","Paste the link to the “Registro” folder","Cole o link da pasta «Registro»","הדביקו את הקישור לתיקיית «Registro»"))}"
+        aria-label="${esc(t("Link de la carpeta «Registro»","Link to the “Registro” folder","Link da pasta «Registro»","קישור לתיקיית «Registro»"))}">
+        <button type="button" class="btn-secondary gx-btn-chico" data-action="gd-comprobar" ${G.comprobando ? "disabled" : ""}>${G.comprobando ? t("Comprobando…","Checking…","Verificando…","בודק…") : t("Comprobar","Check","Verificar","בדיקה")}</button></div>
+      ${G.resultado ? `<p class="form-error" role="alert">${esc(G.resultado)}</p>` : ""}`;
+  const ejemplos = hayRegistro ? `<div class="settings-card-title">${t("Así se copiaría","How it would be copied","Como seria copiado","כך זה יועתק")}</div>
+    <div class="settings-card">
+      ${G.ejemplos ? G.ejemplos.map(renderEjemploDeDrive).join("") : `<div class="setting-row"><div class="setting-text"><div class="setting-sub">${t("Con gastos de verdad, sin copiar nada.","With real expenses, without copying anything.","Com despesas de verdade, sem copiar nada.","עם הוצאות אמיתיות, בלי להעתיק דבר.")}</div></div>
+        <button type="button" class="btn-secondary gx-btn-chico" data-action="gd-ejemplos" ${G.ejemplosCargando ? "disabled" : ""}>${G.ejemplosCargando ? t("Mirando…","Looking…","Olhando…","בודק…") : t("Ver a dónde iría","See where it would go","Ver para onde iria","לראות לאן זה ילך")}</button></div>`}
+    </div>` : "";
+  const comoVa = a.activo ? `<div class="settings-card-title">${t("Cómo va","How it's going","Como vai","מצב ההעתקה")}</div>
+    <div class="settings-card">
+      <div class="setting-row"><span class="setting-icon" aria-hidden="true">✅</span><div class="setting-text"><div class="setting-label">${nDe(c.copiado, t("1 copiado","1 copied","1 copiado","1 הועתק"), t("{n} copiados","{n} copied","{n} copiados","{n} הועתקו",{ n: c.copiado }))}</div><div class="setting-sub">${t("Ya están en Drive.","They're already in Drive.","Já estão no Drive.","כבר ב-Drive.")}</div></div></div>
+      <div class="setting-row"><span class="setting-icon" aria-hidden="true">⏳</span><div class="setting-text"><div class="setting-label">${nDe(c.pendiente, t("1 pendiente","1 pending","1 pendente","1 ממתין"), t("{n} pendientes","{n} pending","{n} pendentes","{n} ממתינים",{ n: c.pendiente }))}</div><div class="setting-sub">${t("Google tardó o falló. Se reintentan solos.","Google was slow or failed. They're retried automatically.","O Google demorou ou falhou. São tentados de novo sozinhos.","Google התעכב או נכשל. הם נוסים שוב אוטומטית.")}</div></div>
+        <button type="button" class="btn-secondary gx-btn-chico" data-action="gd-reintentar" ${G.copiando ? "disabled" : ""}>${t("Reintentar ahora","Retry now","Tentar agora","לנסות עכשיו")}</button></div>
+      ${c.error ? `<div class="setting-row"><span class="setting-icon" aria-hidden="true">⚠️</span><div class="setting-text"><div class="setting-label">${nDe(c.error, t("1 sin copiar","1 not copied","1 não copiado","1 לא הועתק"), t("{n} sin copiar","{n} not copied","{n} não copiados","{n} לא הועתקו",{ n: c.error }))}</div><div class="setting-sub">${t("Revisá que la cuenta de Gastos sea Editor de «Registro».","Check that the Expenses account is an Editor of “Registro”.","Verifique se a conta de Despesas é Editor de «Registro».","ודאו שחשבון ההוצאות הוא עורך של «Registro».")}</div></div></div>` : ""}
+      <div class="setting-row"><span class="setting-icon" aria-hidden="true">📥</span><div class="setting-text"><div class="setting-label">${t("Lo que se cargó antes de prender","What was entered before turning it on","O que foi lançado antes de ligar","מה שהוזן לפני ההדלקה")}</div><div class="setting-sub">${t("No se copia solo, porque ya lo guardaste en Drive con la skill.","It isn't copied automatically, because you already saved it in Drive with the skill.","Não é copiado sozinho, porque você já guardou no Drive com a skill.","לא מועתק אוטומטית, כי כבר שמרתם אותו ב-Drive עם ה-skill.")}</div></div>
+        <button type="button" class="btn-secondary gx-btn-chico" data-action="gd-anteriores" ${G.copiando ? "disabled" : ""}>${t("Copiar también lo anterior","Copy the earlier ones too","Copiar também os anteriores","להעתיק גם את הקודמים")}</button></div>
+      ${G.aviso ? `<p class="preaprobar-ok" role="status">${esc(G.aviso)}</p>` : ""}
+    </div>` : "";
+  return `<div class="settings-card-title">${t("Copia a Drive","Copy to Drive","Cópia no Drive","העתקה ל-Drive")}</div>
+    <div class="settings-card">
+      <div class="setting-row"><span class="setting-icon" aria-hidden="true">☁️</span>
+        <div class="setting-text"><div class="setting-label" id="gdPrendidoLbl">${t("Copiar los comprobantes a Drive","Copy receipts to Drive","Copiar os comprovantes para o Drive","העתקת האסמכתאות ל-Drive")}</div>
+          <div class="setting-sub">${!hayRegistro ? t("Primero pegá el link de la carpeta «Registro».","First paste the link to the “Registro” folder.","Primeiro cole o link da pasta «Registro».","קודם הדביקו את הקישור לתיקיית «Registro».")
+            : a.activo ? t("Prendido: cada comprobante nuevo se copia solo, apenas se confirma el gasto.","On: each new receipt is copied automatically as soon as the expense is confirmed.","Ligado: cada comprovante novo é copiado sozinho assim que a despesa é confirmada.","דלוק: כל אסמכתה חדשה מועתקת אוטומטית ברגע שההוצאה מאושרת.")
+            : t("Apagado: no se copia nada hasta que lo prendas.","Off: nothing is copied until you turn it on.","Desligado: nada é copiado até você ligar.","כבוי: שום דבר לא מועתק עד שתדליקו.")}</div></div>
+        <label class="pref-switch"><input type="checkbox" data-action="gd-prender" aria-labelledby="gdPrendidoLbl" ${a.activo ? "checked" : ""}${hayRegistro ? "" : " disabled"}><span class="pref-slider"></span></label></div>
+      ${filaRegistro}
+    </div>${comoVa}${ejemplos}`;
+}
+const DRIVE_ACCIONES = {
+  "gd-cambiar": async () => { gastosDrive.editando = true; gastosDrive.resultado = ""; render(); },
+  "gd-comprobar": async () => {
+    const G = gastosDrive, campo = document.getElementById("gdLink");
+    G.link = campo ? campo.value.trim() : G.link;
+    if(!G.link || G.comprobando) return;
+    G.comprobando = true; G.resultado = ""; render();
+    try{
+      const r = await store.gastosDrive.comprobar(G.link);
+      if(r.caso === "ok"){
+        await store.gastosDrive.guardarAjustes({ registro: r.id });
+        G.ajustes = { ...G.ajustes, registro: r.id }; G.editando = false; G.link = ""; G.ejemplos = null;
+      }else G.resultado = textoDeCasoDeRegistro(r.caso);
+    }catch(err){ console.error("No se pudo comprobar la carpeta:", err); G.resultado = textoDeCasoDeRegistro("google"); }
+    G.comprobando = false; render();
+  },
+  "gd-prender": async el => {
+    const G = gastosDrive, quiere = !!el.checked;
+    if(quiere && !await appConfirm(t("¿Prender la copia a Drive? Desde ahora cada comprobante nuevo se copia solo. Lo que ya estaba cargado no se toca.","Turn on copying to Drive? From now on each new receipt is copied automatically. What was already entered isn't touched.","Ligar a cópia no Drive? A partir de agora cada comprovante novo é copiado sozinho. O que já estava lançado não é mexido.","להדליק את ההעתקה ל-Drive? מעכשיו כל אסמכתה חדשה מועתקת אוטומטית. מה שכבר הוזן לא ייגע."))){ render(); return; }
+    try{ await store.gastosDrive.guardarAjustes({ activo: quiere }); G.ajustes = { ...G.ajustes, activo: quiere }; }
+    catch(err){ console.error("No se pudo cambiar la copia a Drive:", err); appAlert(t("No se pudo guardar: {m}","Couldn't save: {m}","Não foi possível salvar: {m}","לא ניתן היה לשמור: {m}",{ m: detalleDeError(err) })); }
+    render();
+  },
+  "gd-ejemplos": async () => {
+    const G = gastosDrive; if(G.ejemplosCargando) return;
+    G.ejemplosCargando = true; render();
+    const salida = [];
+    for(const g of gastosDeEjemplo()){
+      const titulo = g.concepto || g.archivoNombre || "";
+      try{
+        const r = await store.gastosDrive.previsualizar(g.id);
+        salida.push(r.listo && r.plan ? { ok: true, nombre: r.plan.nombre, ruta: r.plan.ruta } : { ok: false, titulo: r.nombre || titulo, falta: r.falta || r.motivo });
+      }catch(err){ console.error("No se pudo mirar a dónde iría:", err); salida.push({ ok: false, titulo, falta: "google" }); }
+    }
+    G.ejemplos = salida.length ? salida : [{ ok: false, titulo: t("Todavía no hay comprobantes confirmados para mostrar.","There are no confirmed receipts to show yet.","Ainda não há comprovantes confirmados para mostrar.","עדיין אין אסמכתאות מאושרות להצגה."), falta: "" }];
+    G.ejemplosCargando = false; render();
+  },
+  "gd-reintentar": async () => {
+    const G = gastosDrive; if(G.copiando) return;
+    G.copiando = true; G.aviso = ""; render();
+    try{ await copiarPendientesDeDrive(false); }catch(err){ console.error("No se pudo reintentar:", err); }
+    G.copiando = false; render();
+  },
+  "gd-anteriores": async () => {
+    const G = gastosDrive; if(G.copiando) return;
+    if(!await appConfirm(t("¿Copiar también los comprobantes de antes de prender? Si ya están en Drive, van a quedar repetidos.","Copy the receipts from before turning it on too? If they're already in Drive, they'll be duplicated.","Copiar também os comprovantes de antes de ligar? Se já estão no Drive, ficarão repetidos.","להעתיק גם את האסמכתאות מלפני ההדלקה? אם הן כבר ב-Drive, הן יוכפלו."))) return;
+    G.copiando = true; G.aviso = ""; render();
+    try{
+      const n = await copiarPendientesDeDrive(true);
+      G.aviso = nDe(n, t("Se copió 1 comprobante.","1 receipt was copied.","1 comprovante foi copiado.","הועתקה אסמכתה אחת."), t("Se copiaron {n} comprobantes.","{n} receipts were copied.","{n} comprovantes foram copiados.","הועתקו {n} אסמכתאות.",{ n }));
+    }catch(err){ console.error("No se pudo copiar lo anterior:", err); G.aviso = textoDeCasoDeRegistro("google"); }
+    G.copiando = false; render();
+  },
+};
+
 // Se escucha solo mientras el módulo se ve: apagarlo corta todo.
 function sincronizarGastos(){
   const quiero = !!(store && store.gastos) && gastosVisible();
@@ -25783,7 +25996,8 @@ function sincronizarGastos(){
   if(quiero && !unsubGastos){
     gastosError = "";
     gastosConArchivos = conArchivos;
-    unsubGastos = store.gastos.subscribe(d => { gastosDatos = armarGastos(d); gastosError = ""; scheduleRender(); },
+    if(!gastosDrive.cargado) cargarGastosDrive();
+    unsubGastos = store.gastos.subscribe(d => { gastosDatos = armarGastos(d); gastosError = ""; scheduleRender(); driveAlCambiar(); },
       err => { console.error("Error leyendo los gastos:", err); gastosError = detalleDeError(err); scheduleRender(); }, conArchivos);
   } else if(!quiero && unsubGastos) cortarGastos();
 }
@@ -25791,6 +26005,7 @@ function cortarGastos(){
   if(unsubGastos){ unsubGastos(); unsubGastos = null; }
   gastosConArchivos = false;
   gastosDatos = null; gastosError = ""; gastosAbierta = null; gastosSubida = null; gastosTotal = null;
+  gastosDrive = gastosDriveNuevo(); clearTimeout(driveTimer); driveTimer = null;
   gastosMov = null; gastosMovPara = null; gastosCambio = null; gastosPdf = null; gastosCuentaDe = ""; gastosImp = null; gastosAdmin = null; gastosActividad = ""; gastosOtraAbierta = false; gastosOcupado = false;
   lectorCola = []; lectorEstado = null; gastosLista = null; gastosListaAviso = ""; gastosDestino = null; gastosSel = null;
   gastosHist = { desde: "", hasta: "", estado: "", persona: "", abiertas: new Set() };
@@ -28218,6 +28433,7 @@ function renderFilaGasto(g, sel){
         <b>${g.monto != null ? montoHtml(g.moneda, g.monto) : r ? montoHtml(r.moneda, r.monto) : esc(t("Sin monto","No amount","Sem valor","ללא סכום"))}</b>
         ${rend ? `<small>${montoHtml(g.rendidoMoneda, g.rendidoMonto)}</small>` : ""}
         ${gxChip(estadoDeGasto(estadoVisible(g)))}
+        ${chipDeDrive(g)}
       </span>
     </button></div>`;
 }
@@ -30283,6 +30499,7 @@ function renderGastosAdminSection(){
         <label class="pref-switch"><input type="checkbox" data-action="gastos-abrir-equipo" aria-labelledby="gxAbiertoLbl" ${gastosAbiertoAlEquipo() ? "checked" : ""}${gastosPrendido() ? "" : " disabled"}><span class="pref-slider"></span></label>
       </div>
     </div>
+    ${renderTarjetaDeDrive()}
     <div class="settings-card-title">${t("Tipos de gasto","Expense types","Tipos de despesa","סוגי הוצאות")}</div>
     <div class="settings-card gx-tipos">
       ${a.tipos.map((x, i) => `<div class="setting-row">
@@ -30500,6 +30717,7 @@ const GASTOS_ACCIONES = {
   "gasto-pago": async el => elegirEnVentana("pago", el.dataset.pago),
   "gasto-forma": async el => elegirEnVentana("formaPago", el.dataset.forma),
   "gasto-tarjeta": async el => { const e = gastoEdit; if(!e || e.guardando) return; e.d.tarjeta = el.dataset.t; e.cambiado = true; (e.tocados = e.tocados || new Set()).add("tarjeta"); e.faltan = e.faltan.filter(k => k !== "tarjeta"); renderGasto(); const x = document.getElementById("gxTarjeta"); if(x) x.focus(); },
+  ...DRIVE_ACCIONES,
   "gastos-prender": async el => prenderGastos(!!el.checked),
   "gastos-abrir-equipo": async el => {
     try{ await guardarGastosConfig({ abierto: !!el.checked }); }
