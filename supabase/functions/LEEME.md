@@ -296,3 +296,29 @@ de Drive y leer quién tiene cada carpeta del catálogo y qué hay cargado en la
    alcanzaría con menos, pero las etapas siguientes necesitan Editor y así no se repite.)
 5. Actions → **Funciones de Supabase** → Run workflow: tiene que decir «✓ La llave de Brújula es de la cuenta …» y
    «✓ «brujula» contesta y pide sesión».
+
+---
+
+# La función `gastos-drive`: copiar los comprobantes de Gastos a Drive (28/11/2026)
+
+La etapa 2 de Gastos (`docs/rendicion-gastos/README.md`): cada comprobante se guarda primero en Toldot y esta función lo copia a la carpeta de Drive
+del equipo con la forma que ya tienen las carpetas (`Control de Gastos › persona › NN. Mes › viaje o Rutina`). La lógica de las carpetas y del archivo
+está en `_compartido/gastos_drive.mjs`, la de la función en `_compartido/gastos_drive_funcion.mjs` (`gastos-drive/index.ts` solo la conecta) y sus pruebas
+en `_pruebas/gastos_drive.mjs` y `_pruebas/gastos_drive_funcion.mjs`, contra un Drive, un Supabase y un bucket de mentira.
+
+- **Pedidos** (todos con la sesión de quien llama; ninguno usa una llave de servicio): `copiar` (un gasto: lo copia y anota cómo salió), y, solo para un
+  admin, `previsualizar` (a dónde iría y cómo se llamaría, sin subir nada), `comprobar-anio` (¿ese link es de una carpeta donde Toldot puede crear cosas?)
+  y `carpetas` (los nombres de las carpetas de adentro de «Control de Gastos» de un año, para elegir la de cada persona).
+- **El navegador solo dice QUÉ gasto.** A dónde va sale de la base (`gastos_drive_destino`, con la sesión de quien llama: contesta null si el gasto no es suyo
+  ni de un gestor), y el comprobante se lee del bucket con esa misma sesión. Los ID de las carpetas de Drive nunca vuelven al navegador.
+- **Leer y escribir son dos permisos distintos.** Solo `copiar` pide a Google el permiso de escribir en Drive; lo demás pide el de solo leer.
+- **La cuenta de servicio de Gastos** (`registro-gastos`, secreto `GOOGLE_CUENTA_GASTOS`) es solo de Gastos: separada de la del Calendar y de la de Brújula.
+  Solo ve lo que se le compartió: **«Control de Gastos» de cada año, como Editor** (cada enero hay que compartirle la carpeta del año nuevo). Ojo: en esa
+  carpeta, en la de cada persona, hay planillas (una lleva el sueldo) que la cuenta también podría abrir; Toldot nunca las abre (decisión del usuario, 28/11/2026).
+- Sin el secreto `GOOGLE_CUENTA_GASTOS` la función se publica igual y contesta «sin-configurar». La publica el mismo workflow «Funciones de Supabase»
+  (`.github/workflows/funciones.yml`), que revisa la llave («✓ La llave de Gastos es de la cuenta …») y que la función contesta y pide sesión.
+- **Lo que no salió se explica con una palabra** (`carpeta`, `permiso`, `limite`, `google`, `rechazado`, `sin-carpeta-de-persona`, `sin-carpeta-del-año`, `sin-fecha`,
+  `sin-archivo`, `muy-grande`, `archivo`), nunca con lo que dijo Google (puede traer nombres o correos). Un corte o un límite queda «pendiente» y se reintenta
+  solo; lo que hace falta que alguien arregle (un permiso, una carpeta sin cargar) queda «error».
+- **Un comprobante no se sube dos veces:** cada archivo lleva marcado de qué gasto es (`appProperties.toldot_gasto`), así un reintento después de que la base no
+  alcanzó a anotarlo encuentra el que ya está. La carpeta de la persona y la del año NO se crean (las elige un admin); la del mes y la del viaje, sí, si faltan.

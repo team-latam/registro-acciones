@@ -14,7 +14,7 @@
 # Necesita dos secretos de GitHub:
 #   SUPABASE_ACCESS_TOKEN       para publicar en el proyecto
 #   GOOGLE_CUENTA_DE_SERVICIO   el JSON de la llave de la cuenta de servicio
-# Y tres opcionales:
+# Y cuatro opcionales:
 #   RESEND_API_KEY              para mandar los correos de `avisar`; sin él,
 #                               la función contesta «sin-configurar» y la
 #                               pantalla de espera no promete ningún aviso.
@@ -23,6 +23,8 @@
 #                               se carga como LLAVE_DE_SERVICIO (Supabase no
 #                               deja nombres que empiecen con SUPABASE_). Sin
 #                               ella, usa la que Supabase le da sola.
+#   GOOGLE_CUENTA_GASTOS        el JSON de la llave de la cuenta de servicio de Gastos (la copia de los comprobantes a Drive;
+#                               sin ella la función «gastos-drive» contesta «sin-configurar»)
 #   GOOGLE_CUENTA_BRUJULA       el JSON de la llave de la cuenta de servicio de Brújula
 #                               (docs/brujula/README.md): la función `brujula` lee
 #                               Drive y las planillas con ella; sin ella contesta
@@ -65,6 +67,7 @@ jobs:
           node supabase/functions/_pruebas/avisos.mjs
           node supabase/functions/_pruebas/brujula.mjs
           node supabase/functions/_pruebas/gastos_drive.mjs
+          node supabase/functions/_pruebas/gastos_drive_funcion.mjs
 
   publicar:
     name: Publicar en Supabase
@@ -138,6 +141,22 @@ jobs:
             try { const c = leerCuenta(process.env.BRUJULA); console.log("✓ La llave de Brújula es de la cuenta " + c.correo); }
             catch (e) { console.log("✗ " + e.message); process.exit(1); }'
 
+      - name: Revisar la llave de Gastos (si está)
+        if: steps.revisar.outputs.hay == 'si'
+        env:
+          GASTOS: ${{ secrets.GOOGLE_CUENTA_GASTOS }}
+        # Igual que las de arriba: si se pegó otra cosa, que lo diga con palabras y sin imprimir la llave. Sin la
+        # llave de Gastos no pasa nada: la función se publica igual y contesta «sin-configurar».
+        run: |
+          if [ -z "$GASTOS" ]; then
+            echo "· Sin GOOGLE_CUENTA_GASTOS: Gastos todavía no puede copiar los comprobantes a Drive" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          node --input-type=module -e '
+            import { leerCuenta } from "./supabase/functions/_compartido/google.mjs";
+            try { const c = leerCuenta(process.env.GASTOS); console.log("✓ La llave de Gastos es de la cuenta " + c.correo); }
+            catch (e) { console.log("✗ " + e.message); process.exit(1); }'
+
       - name: Publicar la función y sus secretos
         if: steps.revisar.outputs.hay == 'si'
         env:
@@ -146,6 +165,7 @@ jobs:
           RESEND: ${{ secrets.RESEND_API_KEY }}
           LLAVE: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           BRUJULA: ${{ secrets.GOOGLE_CUENTA_BRUJULA }}
+          GASTOS: ${{ secrets.GOOGLE_CUENTA_GASTOS }}
         run: |
           set -euo pipefail
           # Qué proyecto y qué calendario salen de index.html, como en el
@@ -177,8 +197,14 @@ jobs:
             npx --yes supabase@2.120.0 secrets set --project-ref "$PROYECTO" "GOOGLE_CUENTA_BRUJULA=$COMPACTO_B" > /dev/null
             echo "✓ Llave de Brújula cargada"
           fi
+          if [ -n "$GASTOS" ]; then
+            COMPACTO_G=$(node -e 'process.stdout.write(JSON.stringify(JSON.parse(process.env.GASTOS)))')
+            echo "::add-mask::$COMPACTO_G"
+            npx --yes supabase@2.120.0 secrets set --project-ref "$PROYECTO" "GOOGLE_CUENTA_GASTOS=$COMPACTO_G" > /dev/null
+            echo "✓ Llave de Gastos cargada"
+          fi
           echo "✓ Secretos de las funciones cargados"
-          for f in calendario avisar brujula; do
+          for f in calendario avisar brujula gastos-drive; do
             npx --yes supabase@2.120.0 functions deploy "$f" --project-ref "$PROYECTO" --no-verify-jwt --use-api
           done
           echo "PROYECTO=$PROYECTO" >> "$GITHUB_ENV"
@@ -189,7 +215,7 @@ jobs:
         # la que contesta es esta función, publicada, y que no atiende a
         # cualquiera. Unos segundos de espera por si tarda en arrancar.
         run: |
-          for f in calendario avisar brujula; do
+          for f in calendario avisar brujula gastos-drive; do
             ok=no
             for i in 1 2 3 4 5 6; do
               cuerpo=$(curl -sS --max-time 20 -X POST "https://$PROYECTO.supabase.co/functions/v1/$f" -H 'Content-Type: application/json' -d '{}' || true)
