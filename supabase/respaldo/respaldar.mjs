@@ -43,9 +43,9 @@ export const TABLAS = {
   // Brújula (30-brujula.sql, 23/11/2026): el catálogo de carpetas y planillas y los paquetes. No lleva quién tiene acceso:
   // eso vive en Drive. Los padres antes que lo que depende de ellos.
   brujula_planillas: "id", brujula_carpetas: "id", brujula_paquetes: "id", brujula_paquete_carpetas: "id",
-  // La copia de los comprobantes de Gastos a Drive (31-gastos-drive.sql, 28/11/2026): el interruptor, las carpetas de cada año y de cada
-  // persona, y cómo va la copia de cada gasto (que apunta a su gasto: va después de `gastos`).
-  gastos_drive_ajustes: "una", gastos_drive_anios: "anio", gastos_drive_personas: "persona", gastos_drive: "gasto_id",
+  // La copia de los comprobantes de Gastos a Drive (31-gastos-drive.sql, 28/11/2026): el interruptor con la carpeta «Registro», y cómo va la copia
+  // de cada gasto (que apunta a su gasto: va después de `gastos`).
+  gastos_drive_ajustes: "una", gastos_drive: "gasto_id",
 };
 // Las que a propósito NO van en la copia: anotaciones de qué correo ya
 // salió (17-avisos-por-correo.sql), que solo lee la llave de servicio.

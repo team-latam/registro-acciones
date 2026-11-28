@@ -7,7 +7,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { atender, ALCANCE_LECTURA } from "../_compartido/gastos_drive_funcion.mjs";
 import { ALCANCE_DRIVE, MESES, nombreDeMes } from "../_compartido/gastos_drive.mjs";
 import { olvidarPermisos } from "../_compartido/google.mjs";
-import { drive, ANIO } from "./_drive_de_mentira.mjs";
+import { drive, REGISTRO } from "./_drive_de_mentira.mjs";
 
 let pass = 0, fail = 0;
 const eq = (n, g, w) => { const a = JSON.stringify(g), x = JSON.stringify(w);
@@ -26,21 +26,22 @@ const PDF = new TextEncoder().encode("%PDF-1.4 un comprobante de mentira");
 // Lo que contesta la base (gastos_drive_destino) para un viaje, y variantes.
 const destino = (extra = {}, gasto = {}) => ({ activo: true, listo: true,
   gasto: { id: GASTO, fecha: "2026-09-05", concepto: "Taxi", archivo: `gastos/${GASTO}/ticket.pdf`, archivo_nombre: "ticket.pdf", archivo_tipo: "application/pdf", ...gasto },
-  autor: "ana@example.org", persona: "Persona A", anios: { "2026": ANIO }, rutina: false, mes_rutina: null, desde: "2026-09-04", lugar: "Curazao", de_quien: null, ...extra });
-// Un año con la carpeta de «Persona A» y sus doce meses, como los tiene el equipo.
+  autor: "ana@example.org", registro: REGISTRO, nombres: ["Persona A"], rutina: false, mes_rutina: null, desde: "2026-09-04", lugar: "Curazao", de_quien: null, ...extra });
+// «Registro» con el 2026, su «Control de Gastos», la carpeta de «Persona A» y sus doce meses, como los tiene el equipo.
 function anioArmado(){
   const d = drive();
-  const p = d.carpeta("Persona A", ANIO);
+  const anio = d.carpeta("2026", REGISTRO), control = d.carpeta("Control de Gastos", anio.id), p = d.carpeta("Persona A", control.id);
   const meses = Object.fromEntries(MESES.map((m, i) => [i + 1, d.carpeta(nombreDeMes(i + 1), p.id)]));
-  return Object.assign(d, { persona: p, meses });
+  return Object.assign(d, { anio, control, persona: p, meses });
 }
+const arbol = (d, padre, nivel = 0) => d.hijos(padre).flatMap(c => [`${"  ".repeat(nivel)}${c.name}`, ...arbol(d, c.id, nivel + 1)]);
 
 function mundo(o = {}){
   olvidarPermisos();
-  const { admin = true, anios = [{ carpeta: ANIO }], almacen = {} } = o;
+  const { admin = true, almacen = {} } = o;
   const d = o.drive || anioArmado();
   const dest = "destino" in o ? o.destino : destino();
-  const reg = { base: [], marcas: [], tokens: [], scopes: [], almacen: [], google: 0, anios: [] };
+  const reg = { base: [], marcas: [], tokens: [], scopes: [], almacen: [], google: 0 };
   const json = (v, estado = 200) => new Response(JSON.stringify(v), { status: estado });
   const traer = async (url, op = {}) => {
     const u = String(url);
@@ -59,11 +60,6 @@ function mundo(o = {}){
       if(nombre === "gastos_drive_destino"){ if(o.destinoFalla) return json({}, 500); return json(typeof dest === "function" ? dest(args) : dest); }
       if(nombre === "gastos_drive_marcar"){ reg.marcas.push(args); if(o.marcarFalla) return json({}, 500); return json(true); }
       throw new Error("función inesperada: " + nombre);
-    }
-    if(u.startsWith(`${BASE}/rest/v1/gastos_drive_anios`)){
-      reg.anios.push({ u, auth: op.headers.Authorization });
-      if(o.aniosEstado) return json({}, o.aniosEstado);
-      return json(anios);
     }
     if(u.startsWith(`${BASE}/storage/v1/object/authenticated/adjuntos/`)){
       reg.almacen.push({ u, auth: op.headers.Authorization, apikey: op.headers.apikey });
@@ -88,6 +84,7 @@ async function llamar(m, cuerpo, { sesion = true, origen, metodo = "POST", env =
   return { estado: r.status, cuerpo: c, cab: r.headers };
 }
 const copiar = (m, extra = {}, opc) => llamar(m, { accion: "copiar", gasto: GASTO, ...extra }, opc);
+const previsualizar = (m, opc) => llamar(m, { accion: "previsualizar", gasto: GASTO }, opc);
 const resumen = r => [r.estado, r.cuerpo];
 
 /* ---------- Quién puede llamar ---------- */
@@ -103,6 +100,7 @@ const resumen = r => [r.estado, r.cuerpo];
   eq("sin la dirección de Supabase: «sin-configurar»", resumen(await copiar(m, {}, { env: { GOOGLE_CUENTA_GASTOS: CUENTA } })), [503, { error: "sin-configurar" }]);
   eq("un cuerpo que no es JSON: 400", resumen(await llamar(m, "esto no es json")), [400, { error: "pedido" }]);
   eq("una acción que no existe: 400", resumen(await llamar(m, { accion: "borrar-todo" })), [400, { error: "pedido" }]);
+  eq("las acciones de antes (elegir carpetas de personas o de años) ya no existen: 400", [resumen(await llamar(m, { accion: "carpetas", anio: 2026 }))[0], resumen(await llamar(m, { accion: "comprobar-anio", link: "x" }))[0]], [400, 400]);
   eq("sin acción: 400", resumen(await llamar(m, {})), [400, { error: "pedido" }]);
   eq("un cuerpo «null»: 400", resumen(await llamar(m, "null")), [400, { error: "pedido" }]);
   eq("copiar sin decir qué gasto: 400", resumen(await llamar(m, { accion: "copiar" })), [400, { error: "pedido" }]);
@@ -117,7 +115,7 @@ const resumen = r => [r.estado, r.cuerpo];
   const m = mundo();
   const r = await copiar(m);
   const hoja = m.d.hijos(m.d.meses[9].id)[0];
-  eq("copiar un viaje: queda copiado", resumen(r), [200, { estado: "copiado", ya: false }]);
+  eq("copiar un viaje: queda copiado", resumen(r), [200, { estado: "copiado", ya: false, creadas: ["hoja"] }]);
   eq("copiar: el archivo queda en persona › mes › viaje, con su nombre y su marca", [hoja && hoja.name, hoja && m.d.nombres(hoja.id), hoja && m.d.hijos(hoja.id)[0].appProperties.toldot_gasto], ["Curazao", ["5-9-2026 - Taxi - Curazao.pdf"], GASTO]);
   eq("copiar: el contenido llega entero", Buffer.from(m.d.hijos(hoja.id)[0].bytes).toString("latin1"), "%PDF-1.4 un comprobante de mentira");
   eq("copiar: pregunta a la base a dónde va, con la sesión de quien llama y solo el id del gasto", m.reg.base.filter(b => b.nombre === "gastos_drive_destino").map(b => [b.auth, b.apikey, b.args]), [["Bearer jwt-de-ana", "anon-key-de-prueba", { p_gasto: GASTO }]]);
@@ -126,9 +124,9 @@ const resumen = r => [r.estado, r.cuerpo];
   eq("copiar: anota con la sesión de quien llama", m.reg.base.filter(b => b.nombre === "gastos_drive_marcar").map(b => b.auth), ["Bearer jwt-de-ana"]);
   eq("copiar: pide a Google el permiso de escribir en Drive, y uno solo", m.reg.scopes, [ALCANCE_DRIVE]);
   eq("copiar: lo de Drive va con el permiso de un rato", m.reg.google > 0, true);
-  eq("copiar: la respuesta no trae ningún ID de carpeta de Drive", JSON.stringify(r.cuerpo).includes(ANIO), false);
+  eq("copiar: la respuesta no trae ningún ID de carpeta de Drive", JSON.stringify(r.cuerpo).includes(REGISTRO), false);
   const otra = await copiar(m);
-  eq("copiar otra vez: no sube nada de nuevo y lo anota de nuevo", [resumen(otra), m.d.hijos(hoja.id).length, m.reg.marcas.length], [[200, { estado: "copiado", ya: true }], 1, 2]);
+  eq("copiar otra vez: no sube nada de nuevo y lo anota de nuevo", [resumen(otra), m.d.hijos(hoja.id).length, m.reg.marcas.length], [[200, { estado: "copiado", ya: true, creadas: [] }], 1, 2]);
   eq("copiar otra vez: reusa el permiso de Google", m.reg.tokens.length, 1);
 }
 {
@@ -152,11 +150,35 @@ const resumen = r => [r.estado, r.cuerpo];
   await copiar(m);
   eq("copiar un viaje de otra persona: la carpeta lleva «Lugar - Persona»", m.d.hijos(m.d.meses[9].id).map(c => c.name), ["Curazao - Persona B"]);
 }
-
 {
   // Quien copia lo suyo no es admin: copiar no le pregunta si lo es (lo que decide es la base, con gastos_drive_destino).
   const m = mundo({ admin: false });
-  eq("copiar sin ser admin: se copia y no se le pregunta a la base si es admin", [resumen(await copiar(m)), m.reg.base.map(b => b.nombre)], [[200, { estado: "copiado", ya: false }], ["gastos_drive_destino", "gastos_drive_marcar"]]);
+  eq("copiar sin ser admin: se copia y no se le pregunta a la base si es admin", [resumen(await copiar(m)), m.reg.base.map(b => b.nombre)], [[200, { estado: "copiado", ya: false, creadas: ["hoja"] }], ["gastos_drive_destino", "gastos_drive_marcar"]]);
+}
+
+/* ---------- Copiar: lo que se crea solo ---------- */
+{
+  const m = mundo({ drive: drive(), destino: destino({ nombres: ["Lola", "lola.m", "Dolores Martínez"] }) });
+  const r = await copiar(m);
+  eq("la primera vez que alguien rinde, con «Registro» vacío: se crea todo el camino", [r.estado, r.cuerpo.estado, r.cuerpo.creadas], [200, "copiado", ["año", "control", "persona", "mes", "hoja"]]);
+  eq("el árbol queda armado con los nombres de siempre y la persona con su nombre de pila", arbol(m.d, REGISTRO), ["2026", "  Control de Gastos", "    Lola", "      09. Septiembre", "        Curazao", "          5-9-2026 - Taxi - Curazao.pdf"]);
+}
+{
+  const m = mundo({ destino: destino({ desde: "2025-11-20", lugar: "Quito" }, { fecha: "2025-11-21" }) });
+  const r = await copiar(m);
+  eq("rendir algo de un año anterior: se crea el 2025 y todo lo de adentro", [r.cuerpo.estado, r.cuerpo.creadas, arbol(m.d, REGISTRO).slice(-6)], ["copiado", ["año", "control", "persona", "mes", "hoja"],
+    ["2025", "  Control de Gastos", "    Persona A", "      11. Noviembre", "        Quito", "          21-11-2025 - Taxi - Quito.pdf"]]);
+}
+{
+  const m = mundo({ destino: destino({ rutina: true, mes_rutina: "2027-01-01", desde: null, lugar: "Rutina" }, { fecha: "2027-01-04" }) });
+  const r = await copiar(m);
+  eq("rendir en el año que viene: se crea el 2027 sin que nadie lo cargue", [r.cuerpo.estado, r.cuerpo.creadas.slice(0, 2)], ["copiado", ["año", "control"]]);
+}
+{
+  const d = anioArmado(); d.carpeta("Iván", d.control.id);
+  const m = mundo({ drive: d, destino: destino({ nombres: ["Ivan", "Iván Gómez"] }) });
+  const r = await copiar(m);
+  eq("una persona cuya carpeta ya existe con tilde usa esa y no crea «Ivan»", [r.cuerpo.creadas.includes("persona"), d.nombres(d.control.id)], [false, ["Persona A", "Iván"]]);
 }
 
 /* ---------- Copiar: lo que todavía no se puede ---------- */
@@ -177,26 +199,17 @@ for(const motivo of ["borrador", "sin-archivo", "sin-vincular"]){
 
 /* ---------- Copiar: lo que falta cargar (lo arregla un admin) ---------- */
 {
-  const m = mundo({ destino: destino({ persona: null }) });
-  eq("sin carpeta de la persona cargada: error, sin tocar Drive ni el bucket", [resumen(await copiar(m)), m.reg.marcas, m.reg.google, m.reg.almacen.length],
-    [[200, { estado: "error", motivo: "sin-carpeta-de-persona" }], [{ p_gasto: GASTO, p_estado: "error", p_drive_id: null, p_motivo: "sin-carpeta-de-persona" }], 0, 0]);
+  const m = mundo({ destino: destino({ registro: null }) });
+  eq("sin la carpeta «Registro» cargada: error, sin tocar Drive ni el bucket", [resumen(await copiar(m)), m.reg.marcas, m.reg.google, m.reg.almacen.length],
+    [[200, { estado: "error", motivo: "sin-registro" }], [{ p_gasto: GASTO, p_estado: "error", p_drive_id: null, p_motivo: "sin-registro" }], 0, 0]);
 }
 {
   const m = mundo({ destino: destino({ desde: null, mes_rutina: null }, { fecha: null }) });
   eq("sin fecha de dónde sacar el mes: error", [resumen(await copiar(m)), m.reg.marcas[0].p_estado, m.reg.marcas[0].p_motivo, m.reg.google], [[200, { estado: "error", motivo: "sin-fecha" }], "error", "sin-fecha", 0]);
 }
 {
-  const m = mundo({ destino: destino({ anios: { "2025": ANIO } }) });
-  eq("sin la carpeta de ese año cargada: error", [resumen(await copiar(m)), m.reg.marcas[0].p_motivo, m.reg.google], [[200, { estado: "error", motivo: "sin-carpeta-del-año" }], "sin-carpeta-del-año", 0]);
-}
-{
-  const m = mundo({ destino: destino({ anios: {} }) });
-  eq("sin ninguna carpeta de año: error", resumen(await copiar(m)), [200, { estado: "error", motivo: "sin-carpeta-del-año" }]);
-}
-{
-  const d = drive();
-  const m = mundo({ drive: d });
-  eq("la carpeta de la persona está cargada pero no existe en Drive: error y no se crea", [resumen(await copiar(m)), m.reg.marcas[0].p_estado, m.reg.marcas[0].p_motivo, d.hijos(ANIO).length], [[200, { estado: "error", motivo: "sin-carpeta-de-persona" }], "error", "sin-carpeta-de-persona", 0]);
+  const m = mundo({ destino: destino({ nombres: [] }) });
+  eq("sin ningún nombre para la carpeta de la persona: error, y no se crea nada", [resumen(await copiar(m)), m.reg.marcas[0].p_motivo, m.d.llamadas.filter(l => l.metodo === "POST").length], [[200, { estado: "error", motivo: "sin-nombre" }], "sin-nombre", 0]);
 }
 
 /* ---------- Copiar: lo que falla del bucket ---------- */
@@ -218,7 +231,7 @@ for(const [estado, quedaComo, motivo] of [[404, "error", "archivo"], [403, "erro
 }
 {
   const m = mundo({ almacen: { largo: 25 * 1024 * 1024 } });
-  eq("uno de justo 25 MB según el bucket sí pasa a leerse", resumen(await copiar(m)), [200, { estado: "copiado", ya: false }]);
+  eq("uno de justo 25 MB según el bucket sí pasa a leerse", resumen(await copiar(m)), [200, { estado: "copiado", ya: false, creadas: ["hoja"] }]);
 }
 {
   const m = mundo({ almacen: { bytes: new Uint8Array(0) } });
@@ -272,18 +285,17 @@ for(const [nombre, falla, estado, motivo] of [
   const r = await copiar(m);
   const hoja = m.d.hijos(m.d.meses[9].id)[0];
   eq("la base falla al anotar la copia: 502, pero el archivo ya está en Drive", [resumen(r), m.d.nombres(hoja.id)], [[502, { error: "base" }], ["5-9-2026 - Taxi - Curazao.pdf"]]);
-  m.reg.marcas.length = 0; m.reg.base.length = 0;
-  const m2 = Object.assign(mundo({ drive: m.d }));
+  const m2 = mundo({ drive: m.d });
   const otra = await copiar(m2);
-  eq("…y al reintentar no se sube de nuevo: se anota la que ya estaba", [resumen(otra), m.d.hijos(hoja.id).length], [[200, { estado: "copiado", ya: true }], 1]);
+  eq("…y al reintentar no se sube de nuevo: se anota la que ya estaba", [resumen(otra), m.d.hijos(hoja.id).length], [[200, { estado: "copiado", ya: true, creadas: [] }], 1]);
 }
 {
-  const m = mundo({ destino: destino({ persona: null }), marcarFalla: true });
+  const m = mundo({ destino: destino({ registro: null }), marcarFalla: true });
   eq("un error que no se pudo anotar tampoco rompe la respuesta: 502", resumen(await copiar(m)), [502, { error: "base" }]);
 }
 
-/* ---------- Lo que es solo de un admin ---------- */
-for(const cuerpo of [{ accion: "previsualizar", gasto: GASTO }, { accion: "comprobar-anio", link: "https://drive.google.com/drive/folders/AbCdEfGhIjKlMnOp" }, { accion: "carpetas", anio: 2026 }]){
+/* ---------- Comprobar el link de «Registro» (solo un admin) ---------- */
+for(const cuerpo of [{ accion: "previsualizar", gasto: GASTO }, { accion: "comprobar-registro", link: "https://drive.google.com/drive/folders/AbCdEfGhIjKlMnOp" }]){
   const m = mundo({ admin: false });
   eq(`${cuerpo.accion}: quien no es admin, no (403) y sin llamar a Google`, [resumen(await llamar(m, cuerpo)), m.reg.google, m.reg.tokens.length], [[403, { error: "no-admin" }], 0, 0]);
   const m2 = mundo({ rpc401: true });
@@ -291,94 +303,66 @@ for(const cuerpo of [{ accion: "previsualizar", gasto: GASTO }, { accion: "compr
 }
 {
   const m = mundo();
-  const d = m.d; d.raizDe = id => id === "AbCdEfGhIjKlMnOp" ? { id, name: "Control de Gastos", mimeType: "application/vnd.google-apps.folder", trashed: false } : null;
+  const d = m.d; d.raizDe = id => id === "AbCdEfGhIjKlMnOp" ? { id, name: "Registro", mimeType: "application/vnd.google-apps.folder", trashed: false } : null;
   d.raices.push("AbCdEfGhIjKlMnOp");
-  const r = await llamar(m, { accion: "comprobar-anio", link: "https://drive.google.com/drive/folders/AbCdEfGhIjKlMnOp?usp=sharing" });
-  eq("comprobar-anio: una carpeta compartida con la cuenta", resumen(r), [200, { caso: "ok", id: "AbCdEfGhIjKlMnOp", nombre: "Control de Gastos" }]);
-  eq("comprobar-anio: pide solo el permiso de leer", m.reg.scopes, [ALCANCE_LECTURA]);
-  eq("comprobar-anio: algo que no es un link de Drive", [resumen(await llamar(m, { accion: "comprobar-anio", link: "la carpeta de gastos" })), m.reg.tokens.length], [[200, { caso: "link" }], 1]);
-  eq("comprobar-anio: sin link", resumen(await llamar(m, { accion: "comprobar-anio" })), [200, { caso: "link" }]);
-  eq("comprobar-anio: una carpeta que la cuenta no ve", resumen(await llamar(m, { accion: "comprobar-anio", link: "https://drive.google.com/drive/folders/NoLaVeNadieAbCd" })), [200, { caso: "sinpermiso" }]);
+  const r = await llamar(m, { accion: "comprobar-registro", link: "https://drive.google.com/drive/folders/AbCdEfGhIjKlMnOp?usp=sharing" });
+  eq("comprobar-registro: una carpeta compartida con la cuenta", resumen(r), [200, { caso: "ok", id: "AbCdEfGhIjKlMnOp", nombre: "Registro" }]);
+  eq("comprobar-registro: pide solo el permiso de leer", m.reg.scopes, [ALCANCE_LECTURA]);
+  eq("comprobar-registro: algo que no es un link de Drive", [resumen(await llamar(m, { accion: "comprobar-registro", link: "la carpeta de gastos" })), m.reg.tokens.length], [[200, { caso: "link" }], 1]);
+  eq("comprobar-registro: sin link", resumen(await llamar(m, { accion: "comprobar-registro" })), [200, { caso: "link" }]);
+  eq("comprobar-registro: una carpeta que la cuenta no ve", resumen(await llamar(m, { accion: "comprobar-registro", link: "https://drive.google.com/drive/folders/NoLaVeNadieAbCd" })), [200, { caso: "sinpermiso" }]);
   m.d.fallas.push({ cuando: () => true, estado: 500, cuerpo: {}, una: true });
-  eq("comprobar-anio: Drive falla", resumen(await llamar(m, { accion: "comprobar-anio", link: "https://drive.google.com/drive/folders/AbCdEfGhIjKlMnOp" })), [502, { error: "google" }]);
+  eq("comprobar-registro: Drive falla", resumen(await llamar(m, { accion: "comprobar-registro", link: "https://drive.google.com/drive/folders/AbCdEfGhIjKlMnOp" })), [502, { error: "google" }]);
 }
 {
   const m = mundo({ tokenNiega: true });
-  eq("comprobar-anio: Google no da el permiso", resumen(await llamar(m, { accion: "comprobar-anio", link: "https://drive.google.com/drive/folders/AbCdEfGhIjKlMnOp" })), [502, { error: "google-permiso" }]);
+  eq("comprobar-registro: Google no da el permiso", resumen(await llamar(m, { accion: "comprobar-registro", link: "https://drive.google.com/drive/folders/AbCdEfGhIjKlMnOp" })), [502, { error: "google-permiso" }]);
 }
 
-/* ---------- Las carpetas de adentro de «Control de Gastos» ---------- */
+/* ---------- Ver a dónde iría un comprobante, sin crear nada ---------- */
 {
   const m = mundo();
-  m.d.carpeta("Brian", ANIO); m.d.carpeta("Iván", ANIO); m.d.carpeta("Joana", ANIO); m.d.carpeta("Iván", ANIO); m.d.archivo("Rendición de gastos - Ejemplo", ANIO);
-  const r = await llamar(m, { accion: "carpetas", anio: 2026 });
-  eq("carpetas: los nombres, ordenados y sin repetir (las carpetas, no los archivos)", resumen(r), [200, { caso: "ok", carpetas: ["Brian", "Iván", "Joana", "Persona A"], hay_mas: false }]);
-  eq("carpetas: la carpeta del año sale de la base con la sesión del admin y nunca del pedido", [m.reg.anios.length, m.reg.anios[0].u.includes("anio=eq.2026"), m.reg.anios[0].auth], [1, true, "Bearer jwt-de-ana"]);
-  eq("carpetas: pide solo el permiso de leer", m.reg.scopes, [ALCANCE_LECTURA]);
-  eq("carpetas: la respuesta no trae ningún ID", JSON.stringify(r.cuerpo).includes(ANIO), false);
-  eq("carpetas: un año de texto se toma como número", resumen(await llamar(m, { accion: "carpetas", anio: "2026" }))[1].caso, "ok");
-}
-{
-  const m = mundo();
-  for(const anio of [1999, 2101, 2026.5, "x", null, undefined, NaN]){
-    eq(`carpetas: el año ${JSON.stringify(anio)} no vale`, resumen(await llamar(m, { accion: "carpetas", anio })), [400, { error: "pedido" }]);
-  }
-  eq("carpetas: 2000 y 2100 sí se preguntan", [resumen(await llamar(m, { accion: "carpetas", anio: 2000 }))[1].caso, resumen(await llamar(m, { accion: "carpetas", anio: 2100 }))[1].caso], ["ok", "ok"]);
-}
-{
-  const m = mundo({ anios: [] });
-  eq("carpetas: un año sin carpeta cargada", [resumen(await llamar(m, { accion: "carpetas", anio: 2026 })), m.reg.google], [[200, { caso: "sin-carpeta" }], 0]);
-  const m2 = mundo({ aniosEstado: 500 });
-  eq("carpetas: la base falla", resumen(await llamar(m2, { accion: "carpetas", anio: 2026 })), [502, { error: "base" }]);
-  const m3 = mundo({ aniosEstado: 401 });
-  eq("carpetas: la base dice que la sesión no vale", resumen(await llamar(m3, { accion: "carpetas", anio: 2026 })), [401, { error: "sin-sesion" }]);
-  const m4 = mundo({ tokenNiega: true });
-  eq("carpetas: Google no da el permiso", resumen(await llamar(m4, { accion: "carpetas", anio: 2026 })), [502, { error: "google-permiso" }]);
-}
-{
-  const m = mundo();
-  for(let i = 0; i < 305; i++) m.d.carpeta("Carpeta " + String(i).padStart(3, "0"), ANIO);
-  const r = await llamar(m, { accion: "carpetas", anio: 2026 });
-  eq("carpetas: con más de 300, trae 300 y avisa que hay más", [r.cuerpo.carpetas.length, r.cuerpo.hay_mas], [300, true]);
-}
-{
-  const m = mundo();
-  for(let i = 0; i < 299; i++) m.d.carpeta("Carpeta " + String(i).padStart(3, "0"), ANIO);
-  const r = await llamar(m, { accion: "carpetas", anio: 2026 });
-  eq("carpetas: con justo 300 trae las 300 y no dice que hay más", [r.cuerpo.carpetas.length, r.cuerpo.hay_mas], [300, false]);
-}
-
-/* ---------- Ver a dónde iría un comprobante, sin subir nada ---------- */
-{
-  const m = mundo();
-  const r = await llamar(m, { accion: "previsualizar", gasto: GASTO });
-  eq("previsualizar: la ruta y el nombre del archivo", resumen(r), [200, { listo: true, plan: { anio: 2026, persona: "Persona A", mes: "09. Septiembre", hoja: "Curazao", nombre: "5-9-2026 - Taxi - Curazao.pdf" }, falta: null, persona_en_drive: true }]);
-  eq("previsualizar: no sube ni crea nada, ni lee el bucket, ni anota", [m.d.llamadas.filter(l => l.metodo === "POST").length, m.reg.almacen.length, m.reg.marcas.length], [0, 0, 0]);
+  const r = await previsualizar(m);
+  eq("previsualizar: el camino, paso por paso, con lo que existe y lo que se crearía", resumen(r), [200, { listo: true, activo: true, plan: { anio: 2026, mes: "09. Septiembre", hoja: "Curazao", nombre: "5-9-2026 - Taxi - Curazao.pdf", ruta: [
+    { nivel: "año", nombre: "2026", existe: true }, { nivel: "control", nombre: "Control de Gastos", existe: true }, { nivel: "persona", nombre: "Persona A", existe: true },
+    { nivel: "mes", nombre: "09. Septiembre", existe: true }, { nivel: "hoja", nombre: "Curazao", existe: false }] }, falta: null }]);
+  eq("previsualizar: no crea ni sube nada, ni lee el bucket, ni anota", [m.d.llamadas.filter(l => l.metodo === "POST").length, m.reg.almacen.length, m.reg.marcas.length], [0, 0, 0]);
   eq("previsualizar: pide solo el permiso de leer", m.reg.scopes, [ALCANCE_LECTURA]);
-  eq("previsualizar: no trae ningún ID de carpeta", JSON.stringify(r.cuerpo).includes(ANIO), false);
+  eq("previsualizar: no trae ningún ID de carpeta", JSON.stringify(r.cuerpo).includes(REGISTRO), false);
 }
 {
-  const m = mundo({ drive: drive() });
-  eq("previsualizar: la carpeta de la persona no está en Drive", resumen(await llamar(m, { accion: "previsualizar", gasto: GASTO }))[1].persona_en_drive, false);
-  const m2 = mundo();
-  m2.d.fallas.push({ cuando: () => true, estado: 500, cuerpo: {} });
-  eq("previsualizar: si Drive falla no se sabe (nulo), pero igual dice la ruta", [resumen(await llamar(m2, { accion: "previsualizar", gasto: GASTO }))[1].persona_en_drive, resumen(await llamar(m2, { accion: "previsualizar", gasto: GASTO }))[1].plan.mes], [null, "09. Septiembre"]);
-  const m3 = mundo({ tokenNiega: true });
-  eq("previsualizar: si Google no da el permiso tampoco se sabe", resumen(await llamar(m3, { accion: "previsualizar", gasto: GASTO }))[1].persona_en_drive, null);
+  const m = mundo({ drive: drive(), destino: destino({ nombres: ["Lola", "Dolores"] }) });
+  const r = await previsualizar(m);
+  eq("previsualizar: con «Registro» vacío, todo se crearía (con el primer nombre)", [r.cuerpo.plan.ruta.map(x => x.existe), r.cuerpo.plan.ruta[2].nombre], [[false, false, false, false, false], "Lola"]);
+  eq("previsualizar: y no crea nada", m.d.llamadas.filter(l => l.metodo === "POST").length, 0);
 }
 {
-  const m = mundo({ destino: destino({ persona: null }) });
-  eq("previsualizar: sin la carpeta de la persona, lo dice", [resumen(await llamar(m, { accion: "previsualizar", gasto: GASTO }))[1].falta, m.reg.google], ["sin-carpeta-de-persona", 0]);
-  const m2 = mundo({ destino: destino({ anios: {} }) });
-  eq("previsualizar: sin la carpeta del año, lo dice", resumen(await llamar(m2, { accion: "previsualizar", gasto: GASTO }))[1].falta, "sin-carpeta-del-año");
+  const d = anioArmado(); d.carpeta("Iván", d.control.id);
+  const m = mundo({ drive: d, destino: destino({ nombres: ["Ivan"] }) });
+  eq("previsualizar: «Ivan» se reconoce como la carpeta «Iván»", resumen(await previsualizar(m))[1].plan.ruta[2], { nivel: "persona", nombre: "Iván", existe: true });
+}
+{
+  const m = mundo({ destino: destino({ registro: null }) });
+  eq("previsualizar: sin «Registro» cargado, lo dice y no llama a Google", [resumen(await previsualizar(m))[1].falta, m.reg.google], ["sin-registro", 0]);
+  eq("previsualizar: sin «Registro» cargado, la respuesta sigue siendo «listo» (el gasto está bien; falta la carpeta) y trae el nombre del archivo", resumen(await previsualizar(m)),
+    [200, { listo: true, activo: true, plan: null, falta: "sin-registro", nombre: "5-9-2026 - Taxi - Curazao.pdf" }]);
   const m3 = mundo({ destino: destino({ desde: null }, { fecha: null }) });
-  eq("previsualizar: sin fecha, lo dice y no hay ruta", [resumen(await llamar(m3, { accion: "previsualizar", gasto: GASTO }))[1].falta, resumen(await llamar(m3, { accion: "previsualizar", gasto: GASTO }))[1].plan], ["sin-fecha", null]);
+  eq("previsualizar: sin fecha, lo dice y no hay ruta", [resumen(await previsualizar(m3))[1].falta, resumen(await previsualizar(m3))[1].plan], ["sin-fecha", null]);
   const m4 = mundo({ destino: { activo: true, listo: false, motivo: "sin-vincular" } });
-  eq("previsualizar: uno que todavía no está listo", resumen(await llamar(m4, { accion: "previsualizar", gasto: GASTO })), [200, { listo: false, motivo: "sin-vincular" }]);
+  eq("previsualizar: uno que todavía no está listo", resumen(await previsualizar(m4)), [200, { listo: false, motivo: "sin-vincular" }]);
   const m5 = mundo({ destino: null });
-  eq("previsualizar: un gasto que no existe", resumen(await llamar(m5, { accion: "previsualizar", gasto: GASTO })), [404, { error: "no-encontrado" }]);
+  eq("previsualizar: un gasto que no existe", resumen(await previsualizar(m5)), [404, { error: "no-encontrado" }]);
   const m6 = mundo({ destino: destino({ activo: false }) });
-  eq("previsualizar: con la copia apagada el admin igual lo ve (para mirar antes de prenderla)", resumen(await llamar(m6, { accion: "previsualizar", gasto: GASTO }))[1].plan.hoja, "Curazao");
+  eq("previsualizar: con la copia apagada el admin igual lo ve (para mirar antes de prenderla)", [resumen(await previsualizar(m6))[1].activo, resumen(await previsualizar(m6))[1].plan.hoja], [false, "Curazao"]);
+}
+{
+  const m = mundo();
+  m.d.fallas.push({ cuando: () => true, estado: 500, cuerpo: {} });
+  const r = await previsualizar(m);
+  eq("previsualizar: si Drive falla dice la ruta que se espera pero no si existe, y por qué", [r.cuerpo.plan.mes, r.cuerpo.plan.ruta, r.cuerpo.falta], ["09. Septiembre", null, "google"]);
+  const m2 = mundo({ tokenNiega: true });
+  const r2 = await previsualizar(m2);
+  eq("previsualizar: si Google no da el permiso, lo mismo", [r2.cuerpo.plan.ruta, r2.cuerpo.falta], [null, "google"]);
 }
 
 console.log(`${pass} pasaron, ${fail} fallaron`);

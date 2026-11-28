@@ -96,7 +96,7 @@ insert into esperadas values
   ('gastos_cuenta(text)',                   false, true),  -- la cuenta corriente propia; la de otra persona, solo un admin
   ('gastos_drive_destino(uuid)',            false, true),  -- solo en un gasto propio (o un gestor); contesta null si no es de quien llama; lee los ID de las carpetas de Drive solo para esa copia
   ('gastos_drive_marcar(uuid, text, text, text)', false, true),  -- solo en un gasto propio (o un gestor): anota cómo salió la copia; es lo único que escribe gastos_drive
-  ('gastos_drive_por_copiar(integer)',       false, true),  -- los ids de los gastos propios (o, un gestor, de todos) que faltan copiar; hasta 50
+  ('gastos_drive_por_copiar(integer, boolean)', false, true),  -- los ids de los gastos propios (o, un gestor, de todos) que faltan copiar; hasta 50; lo cargado antes de prender solo con «lo anterior»
   ('gastos_drive_puede(text)',               false, true),  -- solo dice si quien llama puede ver los gastos de esa persona (lo mismo que las políticas de gastos)
   ('gastos_importar(uuid, jsonb, jsonb)',    false, true),  -- solo un admin; el importador de gastos históricos
   ('gastos_importar_deshacer(uuid)',         false, true),  -- solo un admin; deshace una tanda importada

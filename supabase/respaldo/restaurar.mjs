@@ -48,7 +48,7 @@ export const ORDEN = ["members", "former_members", "access_requests", "app_confi
   "agenda_listas", "instituciones", "contactos", "problemas",
   "gastos_rendiciones", "gastos", "gastos_comentarios", "gastos_movimientos", "gastos_cambios",
   "brujula_planillas", "brujula_carpetas", "brujula_paquetes", "brujula_paquete_carpetas",
-  "gastos_drive_ajustes", "gastos_drive_anios", "gastos_drive_personas", "gastos_drive"];
+  "gastos_drive_ajustes", "gastos_drive"];
 const BUCKET = "adjuntos";
 const LOTE = 500;
 

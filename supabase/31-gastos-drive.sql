@@ -5,20 +5,21 @@
 -- después y la hace la función de Supabase `gastos-drive` (supabase/functions/) con una cuenta de Google que es de la
 -- app. La forma de las carpetas y lo decidido: docs/rendicion-gastos/README.md, «Etapa 2».
 --
--- Esta parte de la base guarda SOLO lo que Toldot decide:
---   - `gastos_drive_ajustes`: un interruptor (`activo`, de fábrica APAGADO: nada se copia hasta que un admin lo prende).
---   - `gastos_drive_anios`: la carpeta «Control de Gastos» de cada año (la elige un admin pegando su link de Drive).
---   - `gastos_drive_personas`: el NOMBRE de la carpeta de cada persona dentro de «Control de Gastos» (lo elige un admin;
---     por el nombre y no por el ID, así sirve igual el año que viene: la carpeta de cada año se busca por su nombre).
+-- Un admin solo le dice a Toldot UNA carpeta, una vez: «Registro». Todo lo demás lo crea la función si falta, con la forma
+-- que ya tienen las carpetas: <año> › Control de Gastos › <persona> › NN. Mes › <viaje o «Rutina»>. Por eso esta parte de
+-- la base guarda muy poco:
+--   - `gastos_drive_ajustes` (una sola fila): el interruptor (`activo`, de fábrica APAGADO: nada se copia hasta que un
+--     admin lo prende), desde cuándo se prendió por primera vez (`activo_desde`: lo que se cargó antes no se copia solo) y el ID de la
+--     carpeta «Registro» (`registro`, sale del link que pega el admin).
 --   - `gastos_drive`: cómo va la copia de cada comprobante (pendiente, copiado o error) y el ID del archivo en Drive.
 --
 -- Quién puede:
---   - Los tres primeros, solo un admin (el fijo o el de rol; Finanzas no): ni leerlos puede otra persona.
+--   - Los ajustes, solo un admin (el fijo o el de rol; Finanzas no): ni leerlos puede otra persona.
 --   - `gastos_drive`: lo ve quien ve el gasto (su autor y los gestores), pero NADIE lo escribe directo: lo escribe
 --     `gastos_drive_marcar`, que comprueba que quien llama pueda ver ese gasto. Así una persona no se puede marcar un
 --     comprobante como «copiado» en una tabla que no es suya ni inventarle un archivo de Drive a otro.
 --   - La función de Supabase no usa ninguna llave de servicio: llama a estas funciones con la sesión de quien está
---     copiando, y la base decide. Los ID de las carpetas de Drive son privados: no van al repo, solo a esta base.
+--     copiando, y la base decide. El ID de la carpeta de Drive es privado: no va al repo, solo a esta base.
 --
 -- Se puede correr más de una vez sin romper nada.
 
@@ -35,37 +36,17 @@ $$;
 
 -- ---------- Las tablas ----------
 create table if not exists public.gastos_drive_ajustes (
-  una         boolean primary key default true check (una),
-  activo      boolean not null default false,
-  cambiado_el timestamptz not null default now(),
+  una          boolean primary key default true check (una),
+  activo       boolean not null default false,
+  activo_desde timestamptz,
+  registro     text,
+  cambiado_el  timestamptz not null default now(),
   cambiado_por text default public.mi_correo()
 );
 insert into public.gastos_drive_ajustes (una) values (true) on conflict do nothing;
-
-create table if not exists public.gastos_drive_anios (
-  anio       integer primary key,
-  carpeta    text not null,
-  creada     timestamptz not null default now(),
-  creada_por text default public.mi_correo()
-);
-alter table public.gastos_drive_anios drop constraint if exists gastos_drive_anios_forma;
-alter table public.gastos_drive_anios add constraint gastos_drive_anios_forma check (
-  anio between 2000 and 2100
-  and carpeta ~ '^[A-Za-z0-9_-]{10,100}$'
-);
-
-create table if not exists public.gastos_drive_personas (
-  persona    text primary key,
-  carpeta    text not null,
-  creada     timestamptz not null default now(),
-  creada_por text default public.mi_correo()
-);
-alter table public.gastos_drive_personas drop constraint if exists gastos_drive_personas_forma;
-alter table public.gastos_drive_personas add constraint gastos_drive_personas_forma check (
-  persona = lower(btrim(persona)) and char_length(persona) between 3 and 200
-  and carpeta = btrim(carpeta) and char_length(carpeta) between 1 and 100
-  -- el nombre de una carpeta de Drive no lleva barras ni caracteres de control (la función los limpia igual, pero acá no entran)
-  and carpeta !~ '[\\/[:cntrl:]]'
+alter table public.gastos_drive_ajustes drop constraint if exists gastos_drive_ajustes_forma;
+alter table public.gastos_drive_ajustes add constraint gastos_drive_ajustes_forma check (
+  registro is null or registro ~ '^[A-Za-z0-9_-]{10,100}$'
 );
 
 create table if not exists public.gastos_drive (
@@ -85,21 +66,24 @@ alter table public.gastos_drive add constraint gastos_drive_forma check (
   and ((estado = 'copiado') = (drive_id is not null))
   and ((estado = 'copiado') = (copiado_el is not null))
   -- El motivo es una palabra de las que explica la pantalla (nunca lo que dijo Google: puede traer nombres o correos).
-  and (motivo is null or motivo in ('carpeta', 'permiso', 'limite', 'google', 'rechazado', 'sin-carpeta-de-persona',
-                                    'sin-carpeta-del-año', 'sin-fecha', 'sin-archivo', 'muy-grande', 'archivo'))
+  and (motivo is null or motivo in ('carpeta', 'permiso', 'limite', 'google', 'rechazado', 'sin-registro', 'sin-nombre',
+                                    'sin-fecha', 'sin-archivo', 'muy-grande', 'archivo'))
   and (estado = 'copiado' or motivo is not null)
   and (estado <> 'copiado' or motivo is null)
   and intentos between 0 and 100000
 );
 create index if not exists gastos_drive_estado on public.gastos_drive (estado) where estado <> 'copiado';
 
--- Cuándo y quién cambió el interruptor: lo pone la base, no lo escribe nadie.
+-- Cuándo y quién cambió los ajustes, y desde cuándo está prendido: lo pone la base, no lo escribe nadie.
 create or replace function public.gastos_drive_ajustes_tocar() returns trigger
   language plpgsql security definer set search_path = '' as $$
 begin
   new.una := true;
   new.cambiado_el := now();
   new.cambiado_por := public.mi_correo();
+  -- Desde cuándo se prendió POR PRIMERA VEZ: apagarlo y volver a prenderlo no lo mueve (así lo que se cargó con la copia apagada
+  -- por un rato no se pierde); y nadie lo escribe a mano.
+  new.activo_desde := coalesce(old.activo_desde, case when new.activo then now() end);
   return new;
 end $$;
 drop trigger if exists gastos_drive_ajustes_tocar on public.gastos_drive_ajustes;
@@ -110,24 +94,18 @@ create trigger gastos_drive_ajustes_tocar before update on public.gastos_drive_a
 do $$
 declare t text;
 begin
-  foreach t in array array['gastos_drive_ajustes', 'gastos_drive_anios', 'gastos_drive_personas', 'gastos_drive'] loop
+  foreach t in array array['gastos_drive_ajustes', 'gastos_drive'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon, authenticated', t);
   end loop;
-  foreach t in array array['gastos_drive_ajustes', 'gastos_drive_anios', 'gastos_drive_personas'] loop
-    execute format('drop policy if exists %I on public.%I', t || '_admin', t);
-    execute format('create policy %I on public.%I for all using ((select public.puede_gestionar_gastos_drive())) with check ((select public.puede_gestionar_gastos_drive()))', t || '_admin', t);
-  end loop;
+  drop policy if exists gastos_drive_ajustes_admin on public.gastos_drive_ajustes;
+  create policy gastos_drive_ajustes_admin on public.gastos_drive_ajustes for all
+    using ((select public.puede_gestionar_gastos_drive())) with check ((select public.puede_gestionar_gastos_drive()));
 end $$;
 grant select on public.gastos_drive_ajustes to authenticated;
-grant update (activo) on public.gastos_drive_ajustes to authenticated;
-grant select, delete on public.gastos_drive_anios, public.gastos_drive_personas to authenticated;
-grant insert (anio, carpeta) on public.gastos_drive_anios to authenticated;
-grant update (carpeta) on public.gastos_drive_anios to authenticated;
-grant insert (persona, carpeta) on public.gastos_drive_personas to authenticated;
-grant update (carpeta) on public.gastos_drive_personas to authenticated;
+grant update (activo, registro) on public.gastos_drive_ajustes to authenticated;
 -- La llave de servicio no recibe sola los permisos de las tablas nuevas (docs/AUDITORIA.md): la copia de seguridad las lee con ella.
-grant all on public.gastos_drive_ajustes, public.gastos_drive_anios, public.gastos_drive_personas, public.gastos_drive to service_role;
+grant all on public.gastos_drive_ajustes, public.gastos_drive to service_role;
 
 -- El estado de la copia lo ve quien ve el gasto (la subconsulta pasa por las políticas de `gastos`). Nadie lo escribe directo.
 grant select on public.gastos_drive to authenticated;
@@ -138,33 +116,45 @@ create policy gastos_drive_leer on public.gastos_drive for select
 -- ---------- Qué hace falta saber para copiar un comprobante ----------
 -- La llama la función de Supabase con la sesión de quien está copiando. Contesta null si el gasto no existe o no es de quien
 -- llama (no se distingue: así no se averigua qué gastos hay), y si no, un objeto con lo que la función necesita:
---   { activo: false }                         el interruptor está apagado: no se copia nada
---   { activo: true, listo: false, motivo }    todavía no se puede: borrador, sin comprobante o sin vincular a una rendición
---   { activo: true, listo: true, gasto, autor, persona, anios, rutina, mes_rutina, desde, lugar, de_quien }
--- `persona` es el nombre de la carpeta de quien cargó el gasto (el autor, no quien llama: un admin que copia lo de otra
--- persona lo copia a la carpeta de esa persona); `anios` son las carpetas «Control de Gastos» de cada año; el nombre del viaje
--- sale del título de la actividad (el mismo que muestra la app), y si no hay, del título guardado o del lugar de la rendición.
--- Un viaje va en el mes en que EMPIEZA (`desde`; en una rendición histórica, su propio `desde`).
+--   { activo: false }                         el interruptor está apagado (y quien llama no es admin): no se copia nada
+--   { activo, listo: false, motivo }          todavía no se puede: borrador, sin comprobante o sin vincular a una rendición
+--   { activo, listo: true, gasto, autor, registro, nombres, rutina, mes_rutina, desde, lugar, de_quien }
+-- Un admin recibe todo también con el interruptor apagado (`activo: false`): así puede mirar a dónde iría cada cosa antes
+-- de prenderlo. `registro` es la carpeta madre (null si todavía no se cargó). `nombres` son los nombres con los que se busca
+-- la carpeta de quien cargó el gasto (el autor, no quien llama): el primero (su nombre de pila) es con el que se crea si no
+-- existe; los otros (su apodo, su nombre entero) sirven para reconocer una carpeta que ya está. El nombre del viaje sale del
+-- título de la actividad (el mismo que muestra la app), y si no hay, del título guardado o del lugar de la rendición. Un viaje
+-- va en el mes en que EMPIEZA (`desde`; en una rendición histórica, su propio `desde`).
 create or replace function public.gastos_drive_destino(p_gasto uuid) returns jsonb
   language plpgsql stable security definer set search_path = '' as $$
-declare g public.gastos; r public.gastos_rendiciones; p public.posts; v_activo boolean;
+declare g public.gastos; r public.gastos_rendiciones; p public.posts; m public.members; a public.gastos_drive_ajustes;
+        v_nombres jsonb := '[]'::jsonb; c text; v_activo boolean;
 begin
   select * into g from public.gastos where id = p_gasto;
   if not found or not public.gastos_drive_puede(g.autor) then return null; end if;
-  select a.activo into v_activo from public.gastos_drive_ajustes a where a.una;
-  if not coalesce(v_activo, false) then return jsonb_build_object('activo', false); end if;
-  if g.estado = 'borrador' then return jsonb_build_object('activo', true, 'listo', false, 'motivo', 'borrador'); end if;
-  if g.archivo is null then return jsonb_build_object('activo', true, 'listo', false, 'motivo', 'sin-archivo'); end if;
-  if g.rendicion_id is null then return jsonb_build_object('activo', true, 'listo', false, 'motivo', 'sin-vincular'); end if;
+  select * into a from public.gastos_drive_ajustes x where x.una;
+  v_activo := coalesce(a.activo, false);
+  if not v_activo and not public.puede_gestionar_gastos_drive() then return jsonb_build_object('activo', false); end if;
+  if g.estado = 'borrador' then return jsonb_build_object('activo', v_activo, 'listo', false, 'motivo', 'borrador'); end if;
+  if g.archivo is null then return jsonb_build_object('activo', v_activo, 'listo', false, 'motivo', 'sin-archivo'); end if;
+  if g.rendicion_id is null then return jsonb_build_object('activo', v_activo, 'listo', false, 'motivo', 'sin-vincular'); end if;
   select * into r from public.gastos_rendiciones x where x.id = g.rendicion_id;
   if r.post_id is not null then select * into p from public.posts x where x.id = r.post_id; end if;
+  select * into m from public.members x where lower(x.email) = lower(btrim(g.autor));
+  foreach c in array array[split_part(btrim(coalesce(m.name, '')), ' ', 1), btrim(coalesce(m.nickname, '')), btrim(coalesce(m.name, ''))] loop
+    if c is not null and c <> '' and not exists (select 1 from jsonb_array_elements_text(v_nombres) e where lower(e) = lower(c)) then
+      v_nombres := v_nombres || to_jsonb(c);
+    end if;
+  end loop;
+  -- Alguien que ya no está en el equipo (o sin nombre cargado): lo que hay antes de la arroba de su correo.
+  if jsonb_array_length(v_nombres) = 0 then v_nombres := to_jsonb(array[initcap(split_part(lower(btrim(g.autor)), '@', 1))]); end if;
   return jsonb_build_object(
-    'activo', true, 'listo', true,
+    'activo', v_activo, 'listo', true,
     'gasto', jsonb_build_object('id', g.id, 'fecha', g.fecha, 'concepto', g.concepto, 'archivo', g.archivo,
                                 'archivo_nombre', g.archivo_nombre, 'archivo_tipo', g.archivo_tipo),
     'autor', g.autor,
-    'persona', (select pe.carpeta from public.gastos_drive_personas pe where pe.persona = lower(btrim(g.autor))),
-    'anios', (select coalesce(jsonb_object_agg(an.anio::text, an.carpeta), '{}'::jsonb) from public.gastos_drive_anios an),
+    'registro', a.registro,
+    'nombres', v_nombres,
     'rutina', r.rutina_mes is not null,
     'mes_rutina', r.rutina_mes,
     'desde', coalesce(r.desde, p.start_date),
@@ -204,15 +194,19 @@ end $$;
 -- ---------- Qué comprobantes faltan copiar ----------
 -- Los ids (hasta p_limite, los más viejos primero) de los gastos de quien llama (o, para un gestor, de todos) con comprobante,
 -- ya confirmados y en una rendición, que no están copiados ni dados por error (un error lo arregla un admin y lo reintenta a mano).
--- La app llama a esto al abrir Gastos y copia de a uno: así lo que falló por un corte se reintenta solo.
-create or replace function public.gastos_drive_por_copiar(p_limite integer default 20) returns setof uuid
+-- Solo cuenta lo que se tocó desde que se prendió el interruptor por primera vez (o lo que ya se intentó y quedó pendiente): lo cargado antes
+-- no se copia solo, porque la skill ya lo guardó en Drive y se duplicaría. Con p_anteriores en true entra todo (el botón «Copiar
+-- también lo anterior»). La app llama a esto al abrir Gastos y copia de a uno: así lo que falló por un corte se reintenta solo.
+create or replace function public.gastos_drive_por_copiar(p_limite integer default 20, p_anteriores boolean default false) returns setof uuid
   language sql stable security definer set search_path = '' as $$
   select g.id
     from public.gastos g
+    cross join public.gastos_drive_ajustes a
     left join public.gastos_drive d on d.gasto_id = g.id
-   where g.archivo is not null and g.estado <> 'borrador' and g.rendicion_id is not null
+   where a.una and a.activo
+     and g.archivo is not null and g.estado <> 'borrador' and g.rendicion_id is not null
      and coalesce(d.estado, 'pendiente') = 'pendiente'
-     and exists (select 1 from public.gastos_drive_ajustes a where a.una and a.activo)
+     and (d.gasto_id is not null or coalesce(p_anteriores, false) or g.tocado_el >= a.activo_desde)
      and public.gastos_drive_puede(g.autor)
    order by g.creado_el, g.id
    limit greatest(1, least(coalesce(p_limite, 20), 50))
@@ -224,10 +218,10 @@ revoke execute on function public.puede_gestionar_gastos_drive() from public, an
 revoke execute on function public.gastos_drive_puede(text) from public, anon;
 revoke execute on function public.gastos_drive_destino(uuid) from public, anon;
 revoke execute on function public.gastos_drive_marcar(uuid, text, text, text) from public, anon;
-revoke execute on function public.gastos_drive_por_copiar(integer) from public, anon;
+revoke execute on function public.gastos_drive_por_copiar(integer, boolean) from public, anon;
 revoke execute on function public.gastos_drive_ajustes_tocar() from public, anon, authenticated;
 grant execute on function public.puede_gestionar_gastos_drive() to authenticated;
 grant execute on function public.gastos_drive_puede(text) to authenticated;
 grant execute on function public.gastos_drive_destino(uuid) to authenticated;
 grant execute on function public.gastos_drive_marcar(uuid, text, text, text) to authenticated;
-grant execute on function public.gastos_drive_por_copiar(integer) to authenticated;
+grant execute on function public.gastos_drive_por_copiar(integer, boolean) to authenticated;

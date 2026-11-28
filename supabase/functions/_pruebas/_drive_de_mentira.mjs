@@ -3,7 +3,7 @@
    (gastos_drive.mjs y gastos_drive_funcion.mjs). Sabe listar (con páginas y papelera), crear carpetas,
    subir archivos (multipart), dar los datos de una carpeta, y fallar cuando se le pide. Anota cada llamada.
    ====================================================================== */
-export const ANIO = "ControlDeGastos2026Ab", OTRA_RAIZ = "OtraRaizDeDriveXYZ";
+export const REGISTRO = "RegistroDeLaOrg0AbCd", OTRA_RAIZ = "OtraRaizDeDriveXYZ";
 export const CARPETA = "application/vnd.google-apps.folder";
 export function drive({ pagina = 100 } = {}){
   const d = { archivos: new Map(), llamadas: [], fallas: [], n: 0, tiempo: 0, trasCrear: null };
@@ -12,7 +12,7 @@ export function drive({ pagina = 100 } = {}){
   d.archivo = (nombre, padre, extra) => nuevo(nombre, "application/pdf", [padre], extra);
   d.hijos = padre => [...d.archivos.values()].filter(a => a.parents.includes(padre) && !a.trashed);
   d.nombres = padre => d.hijos(padre).map(a => a.name);
-  d.raices = [ANIO, OTRA_RAIZ];
+  d.raices = [REGISTRO, OTRA_RAIZ];
   const desescapar = t => t.replace(/\\'/g, "'").replace(/\\\\/g, "\\");
   d.fetch = async (url, init = {}) => {
     const u = new URL(url), metodo = init.method || "GET";

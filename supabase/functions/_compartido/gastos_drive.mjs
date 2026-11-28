@@ -5,17 +5,17 @@
    Cada comprobante se guarda primero en Toldot; esta parte lo copia a la carpeta de
    Drive del equipo, con la forma que ya tienen las carpetas (la mostró el usuario el 28/11/2026):
 
-     Control de Gastos (del año) › <persona> › NN. Mes › <viaje o «Rutina»> › <archivo>
+     Registro › <año> › Control de Gastos › <persona> › NN. Mes › <viaje o «Rutina»> › <archivo>
 
-   - «Control de Gastos» del año y la carpeta de cada persona los elige un admin (Toldot no
-     los inventa): si la de la persona no está, NO se crea (se avisa): una carpeta creada por
-     un error de tipeo quedaría perdida en medio de las del equipo.
-   - La carpeta del mes («09. Septiembre») y la del viaje («Lugar», o «Lugar - Persona» cuando
-     el viaje es de otra persona, o «Rutina») se usan si existen y si no se crean.
-   - Un viaje va en el mes en que EMPIEZA; la rutina, en su mes.
-   - El archivo se llama «D-M-AAAA - Concepto - Actividad.ext». Cada archivo lleva marcado de qué
-     gasto es (`appProperties.toldot_gasto`): si la copia se repite (un reintento después de que
-     la base no alcanzó a anotarla), no se sube dos veces.
+   - Un admin le dice a Toldot UNA carpeta, «Registro»; todo lo demás se usa si existe y se crea si falta (el año, «Control
+     de Gastos», la carpeta de la persona la primera vez que rinde, el mes y el viaje). El usuario lo pidió así el 28/11/2026:
+     lo menos posible para el admin, y que un año anterior o el del año que viene funcionen sin tocar nada.
+   - La carpeta de una persona se reconoce sin fijarse en mayúsculas ni en tildes («Iván» y «Ivan» son la misma) y con
+     cualquiera de sus nombres (el de pila, el apodo, el nombre entero); si no hay ninguna, se crea con el primero.
+   - Un viaje va en el mes en que EMPIEZA; la rutina, en su mes. El mes y el viaje también se reconocen sin mayúsculas ni tildes.
+   - El archivo se llama «D-M-AAAA - Concepto - Actividad.ext». Cada archivo lleva marcado de qué gasto es
+     (`appProperties.toldot_gasto`): si la copia se repite (un reintento después de que la base no alcanzó a anotarla),
+     no se sube dos veces.
 
    Es JavaScript sin nada de Node ni de Deno (como google.mjs y brujula.mjs): se prueba con un
    Drive de mentira en supabase/functions/_pruebas/gastos_drive.mjs.
@@ -84,7 +84,9 @@ export function planDeDestino({ rutina, mesRutina, desde, fechaGasto, lugar, deQ
 
 /* ---------- Hablar con Drive ---------- */
 const comilla = t => String(t).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
-const mismoNombre = (a, b) => String(a).normalize("NFC").toLowerCase() === String(b).normalize("NFC").toLowerCase();
+// Para reconocer una carpeta que ya está: sin mayúsculas, sin tildes y con los espacios juntos («Iván» = «ivan»).
+export const normalizar = t => String(t ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+const mismoNombre = (a, b) => normalizar(a) === normalizar(b);
 async function pedir(traer, token, metodo, url, cuerpo, tipo = "application/json"){
   const r = await traer(url, { method: metodo, headers: { Authorization: `Bearer ${token}`, ...(cuerpo !== undefined ? { "Content-Type": tipo } : {}) },
     body: cuerpo === undefined ? undefined : (typeof cuerpo === "string" || cuerpo instanceof Uint8Array ? cuerpo : JSON.stringify(cuerpo)) });
@@ -119,20 +121,26 @@ async function listar(traer, token, q, campos){
 }
 const idValido = id => typeof id === "string" && ID.test(id);
 
-// Las carpetas de adentro de una carpeta (de la más vieja a la más nueva). Con `nombre`, solo las que se llaman así.
-export async function carpetasDe(traer, token, padreId, nombre){
+// Las carpetas de adentro de una carpeta (de la más vieja a la más nueva), hasta 500.
+export async function carpetasDe(traer, token, padreId){
   if(!idValido(padreId)) throw new Falla({ estado: 400, cuerpo: {} });
-  const filtro = nombre === undefined ? "" : ` and name = '${comilla(nombre)}'`;
-  const todas = await listar(traer, token, `'${padreId}' in parents and trashed = false and mimeType = '${CARPETA}'${filtro}`, "id,name,createdTime");
-  return nombre === undefined ? todas : todas.filter(c => mismoNombre(c.name, nombre));
+  return listar(traer, token, `'${padreId}' in parents and trashed = false and mimeType = '${CARPETA}'`, "id,name,createdTime");
 }
-// Usa la carpeta que ya está; si no está, la crea. Si dos copias a la vez crean la misma, las dos se quedan con la más vieja.
-export async function buscarOCrearCarpeta(traer, token, padreId, nombre){
-  const ya = await carpetasDe(traer, token, padreId, nombre);
-  if(ya.length) return { id: ya[0].id, creada: false };
-  const c = ok(await pedir(traer, token, "POST", `${DRIVE}?${new URLSearchParams({ ...COMUN, fields: "id" })}`, { name: nombre, mimeType: CARPETA, parents: [padreId] }));
-  const despues = await carpetasDe(traer, token, padreId, nombre);
-  return { id: despues.length ? despues[0].id : c.id, creada: true };
+// Usa la carpeta que ya está; si no está, la crea. `nombres` son los nombres con los que se reconoce (el primero es con el que se
+// crea): se prueba cada uno en orden y se usa la primera carpeta (la más vieja) que se llame así, sin mayúsculas ni tildes. Si dos
+// copias a la vez crean la misma, las dos se quedan con la más vieja.
+export async function buscarOCrearCarpeta(traer, token, padreId, nombres){
+  const lista = (Array.isArray(nombres) ? nombres : [nombres]).map(n => limpiarNombre(n)).filter((n, i, v) => v.findIndex(x => normalizar(x) === normalizar(n)) === i);
+  const buscar = async () => {
+    const hijas = await carpetasDe(traer, token, padreId);
+    for(const n of lista){ const c = hijas.find(h => mismoNombre(h.name, n)); if(c) return c; }
+    return null;
+  };
+  const ya = await buscar();
+  if(ya) return { id: ya.id, nombre: String(ya.name), creada: false };
+  const c = ok(await pedir(traer, token, "POST", `${DRIVE}?${new URLSearchParams({ ...COMUN, fields: "id" })}`, { name: lista[0], mimeType: CARPETA, parents: [padreId] }));
+  const despues = await buscar();
+  return { id: despues ? despues.id : c.id, nombre: lista[0], creada: true };
 }
 
 // ¿Ese link es de una carpeta donde Toldot puede crear cosas? (para que un admin elija «Control de Gastos» de un año)
@@ -177,25 +185,56 @@ export async function subirComprobante(traer, token, { padreId, nombre, tipo, by
 }
 
 /* ---------- La copia entera ---------- */
-// ent: { gastoId, anioId (la carpeta «Control de Gastos» del año), persona (el nombre de su carpeta), destino (planDeDestino),
-//        archivo: { nombre, tipo, bytes } }
-// Contesta { ok: true, id, ya, creadas: ["mes", "hoja"] } o { ok: false, motivo, reintentar }.
+const CONTROL = "Control de Gastos";
+// ent: { gastoId, registroId (la carpeta «Registro»), nombres (los de quien cargó el gasto; el primero es con el que se crea su carpeta),
+//        destino (planDeDestino), archivo: { nombre, tipo, bytes } }
+// Contesta { ok: true, id, ya, creadas: ["año", "control", "persona", "mes", "hoja"] (lo que no estaba) } o { ok: false, motivo, reintentar }.
 export async function copiarComprobante(traer, token, ent){
   try{
-    if(!idValido(ent.anioId)) return { ok: false, motivo: "sin-carpeta-del-año", reintentar: false };
+    if(!idValido(ent.registroId)) return { ok: false, motivo: "sin-registro", reintentar: false };
     if(!ent.destino) return { ok: false, motivo: "sin-fecha", reintentar: false };
+    if(!Array.isArray(ent.nombres) || !ent.nombres.some(n => normalizar(n))) return { ok: false, motivo: "sin-nombre", reintentar: false };
     if(!ent.archivo || !(ent.archivo.bytes instanceof Uint8Array) || !ent.archivo.bytes.length) return { ok: false, motivo: "sin-archivo", reintentar: false };
     if(ent.archivo.bytes.length > MAX_BYTES) return { ok: false, motivo: "muy-grande", reintentar: false };
-    // La carpeta de la persona tiene que existir: si no está, se avisa (no se crea, para no llenar «Control de Gastos» de carpetas por un error de tipeo).
-    const persona = await carpetasDe(traer, token, ent.anioId, limpiarNombre(ent.persona, 100));
-    if(!persona.length) return { ok: false, motivo: "sin-carpeta-de-persona", reintentar: false };
-    const mes = await buscarOCrearCarpeta(traer, token, persona[0].id, ent.destino.carpetaMes);
+    const anio = await buscarOCrearCarpeta(traer, token, ent.registroId, String(ent.destino.anio));
+    const control = await buscarOCrearCarpeta(traer, token, anio.id, CONTROL);
+    const persona = await buscarOCrearCarpeta(traer, token, control.id, ent.nombres.filter(n => normalizar(n)));
+    const mes = await buscarOCrearCarpeta(traer, token, persona.id, ent.destino.carpetaMes);
     const hoja = await buscarOCrearCarpeta(traer, token, mes.id, ent.destino.carpetaHoja);
     const sub = await subirComprobante(traer, token, { padreId: hoja.id, nombre: ent.archivo.nombre, tipo: ent.archivo.tipo, bytes: ent.archivo.bytes, gastoId: ent.gastoId });
-    return { ok: true, id: sub.id, ya: sub.ya, creadas: [mes.creada ? "mes" : null, hoja.creada ? "hoja" : null].filter(Boolean) };
+    const creadas = [["año", anio], ["control", control], ["persona", persona], ["mes", mes], ["hoja", hoja]].filter(([, c]) => c.creada).map(([n]) => n);
+    return { ok: true, id: sub.id, ya: sub.ya, creadas };
   }catch(e){
     if(e instanceof Falla) return { ok: false, ...motivoDe(e.r) };
     // Un corte de red u otra cosa inesperada: se vuelve a intentar solo. No se devuelve el texto (puede traer nombres).
+    return { ok: false, motivo: "google", reintentar: true };
+  }
+}
+
+// A dónde iría un comprobante, SIN crear ni subir nada: cada paso del camino con su nombre y si ya existe o se crearía. Cuando
+// un paso no existe, los de adentro tampoco (no se les pregunta). Para que un admin mire antes de prender la copia.
+// Contesta { ok: true, ruta: [{ nivel, nombre, existe }] } o { ok: false, motivo, reintentar }.
+export async function recorrerRuta(traer, token, ent){
+  try{
+    if(!idValido(ent.registroId)) return { ok: false, motivo: "sin-registro", reintentar: false };
+    if(!ent.destino) return { ok: false, motivo: "sin-fecha", reintentar: false };
+    const nombresPersona = (ent.nombres || []).filter(n => normalizar(n));
+    if(!nombresPersona.length) return { ok: false, motivo: "sin-nombre", reintentar: false };
+    const pasos = [["año", [String(ent.destino.anio)]], ["control", [CONTROL]], ["persona", nombresPersona], ["mes", [ent.destino.carpetaMes]], ["hoja", [ent.destino.carpetaHoja]]];
+    const ruta = [];
+    let padre = ent.registroId;
+    for(const [nivel, nombres] of pasos){
+      const lista = nombres.map(n => limpiarNombre(n));
+      if(padre){
+        const hijas = await carpetasDe(traer, token, padre);
+        let c = null; for(const n of lista){ c = hijas.find(h => mismoNombre(h.name, n)); if(c) break; }
+        ruta.push({ nivel, nombre: c ? String(c.name) : lista[0], existe: !!c });
+        padre = c ? c.id : null;
+      }else ruta.push({ nivel, nombre: lista[0], existe: false });
+    }
+    return { ok: true, ruta };
+  }catch(e){
+    if(e instanceof Falla) return { ok: false, ...motivoDe(e.r) };
     return { ok: false, motivo: "google", reintentar: true };
   }
 }

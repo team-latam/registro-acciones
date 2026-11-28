@@ -112,38 +112,42 @@ tocan eventos, comentarios ni la Agenda); se hace por etapas chicas; Drive y el 
 
 ### Etapa 2, la copia a Drive (se empezó el 25/11/2026; en la rama, sin subir a `main` hasta el OK del usuario)
 
-**Lo que eligió el usuario (25/11):**
-- Se empieza por la **copia a Drive**, antes que la carga al Sheet (etapa 3); la conexión con Google que se arma acá es la misma que va a usar el Sheet.
-- **Una cuenta de Google nueva, solo para Gastos** (`registro-gastos`, secreto `GOOGLE_CUENTA_GASTOS`), separada de la del Calendar y de la de Brújula:
-  si una llave se filtra, no queda expuesto lo otro. Se crea y se carga como las otras (`supabase/functions/LEEME.md`): la llave nunca pasa por el chat.
-- Las copias van **dentro de «Registro»** (la carpeta de siempre), no en una carpeta nueva. Se le avisó que así la cuenta puede tocar todo «Registro»
-  (la opción recomendada era una carpeta aparte); queda abierto si se comparte «Registro» entero o solo la carpeta del año en curso.
+**Lo que eligió el usuario:**
+- (25/11) Se empieza por la **copia a Drive**, antes que la carga al Sheet (etapa 3); la conexión con Google que se arma acá es la misma que va a usar el Sheet.
+- (25/11) **Una cuenta de Google nueva, solo para Gastos** (`registro-gastos`, secreto `GOOGLE_CUENTA_GASTOS`), separada de la del Calendar y de la de Brújula: si una
+  llave se filtra, no queda expuesto lo otro. Se crea y se carga como las otras (`supabase/functions/LEEME.md`): la llave nunca pasa por el chat. **Hecho el 28/11.**
+- (28/11) **Lo más automático posible, con casi nada para el admin** (lo pidió después de ver la primera maqueta, que le pedía elegir una carpeta por persona y una por año):
+  el admin le dice a Toldot **una sola carpeta, «Registro»**, una vez; todo lo demás lo crea Toldot si falta. Con eso, quien rinde por primera vez, un año anterior o el año
+  que viene funcionan sin tocar nada. Para eso la cuenta necesita acceso a «Registro» entero (se le ofreció «Control de Gastos» de cada año, que ve menos pero pide un
+  paso por año, y prefirió «Registro»; se le advirtió que la cuenta puede tocar todo lo que hay ahí y que se le puede sacar el acceso cuando quiera).
+- (28/11) **Se copia apenas se confirma el gasto** (no al mandar ni al aprobar la rendición).
+- (28/11) **Al prender el interruptor, solo los comprobantes nuevos**: lo que ya estaba cargado no se toca (la skill ya lo guardó en Drive y se duplicaría); un botón
+  aparte, «Copiar también lo anterior», lo copia cuando el admin quiera. «Nuevo» es lo que se toca desde que se prendió por primera vez (`activo_desde`).
+- (28/11) La carpeta de un viaje se llama **«Lugar»**, o **«Lugar - Persona»** cuando el viaje es de otra persona, igual que hoy; un viaje va **en el mes en que empieza**
+  (la rutina, en su mes).
 
 **La forma real de las carpetas (la mostró el usuario el 28/11/2026, con capturas; se repite cada año):**
-`Registro › <año> › Control de Gastos › <persona> › NN. Mes › <viaje o «Rutina»> › comprobantes`.
-- Las carpetas de las personas ya existen (una por persona), y adentro las **doce de los meses con el nombre «01. Enero» … «12. Diciembre»** ya armadas.
-- En cada mes hay una carpeta **por viaje** («Lugar», y «Lugar - Persona» cuando el viaje es de otra persona, como se ve en las carpetas de hoy) y una **«Rutina»**.
-- Al lado de las carpetas de meses, en la de cada persona, están sus planillas: «Rendición de gastos», un libro de movimientos que **lleva el sueldo** y un resumen.
-  Esto cambia el riesgo de dar acceso a esa carpeta (ver abajo).
-- Esta forma reemplaza a la que se había propuesto el 26/11 (viaje vinculado a mano, carpeta «Gastos» dentro de la visita): no es la que el usuario usa hoy para los comprobantes.
+`Registro › <año> › Control de Gastos › <persona> › NN. Mes › <viaje o «Rutina»> › comprobantes`. Las carpetas de las personas llevan su nombre de pila («Lola», «Iván»…),
+las de los meses se llaman «01. Enero» … «12. Diciembre», y en la carpeta de cada persona hay además sus planillas («Rendición de gastos», un libro de movimientos que
+**lleva el sueldo** y un resumen): la cuenta de Gastos podría abrirlas (Toldot nunca lo hace; el usuario lo aceptó).
 
-**Diseño propuesto (a confirmar con el usuario antes de construir):**
-- Toldot **repite esa forma**: lo que ya existe lo usa tal cual. Si falta **la carpeta del mes o la del viaje**, la crea con el mismo nombre; **la de «Control de Gastos» del año y la de
-  cada persona NO las crea** (las elige un admin; si la de la persona no está, la copia queda pendiente y se avisa: una carpeta creada por un error de tipeo quedaría perdida entre las del
-  equipo). El archivo se llama `D-M-AAAA - Concepto - Actividad.pdf` (ya decidido arriba) y, si ya hay otro con ese nombre, lleva « (2)», « (3)»…
-- La carpeta de cada persona **la elige un administrador una sola vez, de una lista** (los nombres cambian de una carpeta a otra, con y sin tilde: no se adivinan).
-- **Decidido por el usuario el 28/11/2026:** (1) las copias van **dentro de «Control de Gastos», como hoy** (se le ofreció una carpeta nueva solo para Toldot, que era lo recomendado
-  porque así la cuenta no ve los sueldos; eligió las carpetas de hoy sabiendo que la cuenta puede abrir las planillas que hay en la de cada persona, incluida la del sueldo: Toldot
-  nunca las abre, y cada enero hay que compartirle la carpeta del año nuevo); (2) la carpeta de un viaje se llama **«Lugar»**, o **«Lugar - Persona»** cuando el viaje es de otra
-  persona, igual que hoy; (3) un viaje va en **el mes en que empieza** (la rutina, en su mes).
-- «Sin vincular»: no se copia hasta que tenga destino; queda en el sistema.
-- **Hecho en la rama (28/11/2026):** el módulo que arma el destino y copia (`supabase/functions/_compartido/gastos_drive.mjs`) con sus pruebas contra un Drive de mentira
-  (`supabase/functions/_pruebas/gastos_drive.mjs`, 115 comprobaciones; en el trabajo «Funciones de Supabase»). El rompe-código lo mide en **116 de 119 roturas detectadas (97 %)**;
-  las 3 que quedan son equivalentes (un `>` contra `>=` donde el borde da lo mismo, un estado HTTP 300 que Drive no usa y el tope de 30 nombres repetidos). Todavía no habla con
-  nada real: faltan la base (estado de cada copia, carpetas del año y de las personas), la función de Supabase, la pantalla de admin y la llave de la cuenta.
-- **Primero en el sistema, la copia sigue sola:** si Google falla, el comprobante no se pierde, queda «pendiente» y se reintenta; la pantalla lo dice.
-- La función de Supabase (como la de Brújula) pide la sesión, le pregunta a la base si esa persona puede ver ese comprobante y arma el destino **desde la base**,
-  nunca desde lo que mande el navegador. Los IDs de las carpetas viven en la base, no en el repo (es público); los nombres de las personas, tampoco van al repo.
+**Cómo se copia (hecho en la rama):**
+- Toldot usa lo que ya existe y crea lo que falta, **sin fijarse en mayúsculas ni en tildes** («Iván» y «Ivan» son la misma carpeta): el año, «Control de Gastos», la carpeta de la
+  persona (con su nombre de pila; se reconoce también por su apodo o su nombre entero), el mes y el viaje. El archivo se llama `D-M-AAAA - Concepto - Actividad.ext` y, si ya hay
+  otro con ese nombre, lleva « (2)», « (3)»…
+- **Primero en el sistema, la copia sigue sola:** si Google falla, el comprobante no se pierde: queda «pendiente» y se reintenta; lo que alguien tiene que arreglar queda «error»
+  con una palabra que explica por qué (`sin-registro`, `permiso`, `carpeta`…). Cada archivo lleva marcado de qué gasto es, así un reintento no lo sube dos veces.
+- La función de Supabase `gastos-drive` pide la sesión, le pregunta a la base si esa persona puede ver ese comprobante y arma el destino **desde la base** (la carpeta «Registro»,
+  los nombres de quien cargó el gasto, la fecha y el nombre del viaje), nunca desde lo que mande el navegador. El ID de «Registro» vive en la base, no en el repo (es público).
+- Base: `supabase/31-gastos-drive.sql` (192 comprobaciones en `supabase/pruebas/71-gastos-drive.sql`); pieza que copia: `supabase/functions/_compartido/gastos_drive.mjs`; función:
+  `gastos_drive_funcion.mjs`. Rompe-código: 97 % la pieza, 99 % la función; las que quedan son equivalentes.
+
+**Lo que falta de la etapa 2:** la pantalla de administración (la carpeta «Registro», «Así se copiaría» con gastos de verdad, «Cómo va» y el botón «Copiar también lo anterior»),
+la marca «Copiado a Drive / Pendiente / Falta algo» en cada gasto, y que la app llame sola a la función al confirmar un gasto y al abrir Gastos (para reintentar lo pendiente).
+Después, las capturas para el OK del usuario y recién ahí `main`: ahí GitHub carga la llave y publica la función, y **nada se copia hasta que el admin prenda el interruptor**.
+
+**Pendiente de decidir:** cuándo un viaje es «de otra persona» (el nombre «Lugar - Persona» de las carpetas de hoy); por ahora la función lo soporta pero la base manda siempre «propio».
+Y los comprobantes de la cuenta corriente (recibos de adelantos y cambios de moneda), que van en otras rutas del bucket, todavía no se copian.
 
 ### Etapa 1, por partes
 

@@ -5,10 +5,10 @@
    crear carpetas y subir archivos) y con nombres inventados.
    ====================================================================== */
 import {
-  limpiarNombre, nombreDeMes, nombreDelViaje, nombreDelArchivo, planDeDestino, motivoDe,
-  carpetasDe, buscarOCrearCarpeta, subirComprobante, comprobarCarpeta, copiarComprobante, MESES,
+  limpiarNombre, nombreDeMes, nombreDelViaje, nombreDelArchivo, planDeDestino, motivoDe, normalizar,
+  carpetasDe, buscarOCrearCarpeta, subirComprobante, comprobarCarpeta, copiarComprobante, recorrerRuta, MESES,
 } from "../_compartido/gastos_drive.mjs";
-import { drive, ANIO, OTRA_RAIZ, CARPETA } from "./_drive_de_mentira.mjs";
+import { drive, REGISTRO, OTRA_RAIZ, CARPETA } from "./_drive_de_mentira.mjs";
 
 let pass = 0, fail = 0;
 const eq = (n, g, w) => { const a = JSON.stringify(g), x = JSON.stringify(w);
@@ -79,69 +79,91 @@ const PDF = new TextEncoder().encode("%PDF-1.4 contenido de mentira");
 const ARCHIVO = { nombre: "5-9-2026 - Taxi - Curazao.pdf", tipo: "application/pdf", bytes: PDF };
 const VIAJE = planDeDestino({ rutina: false, desde: "2026-09-04", lugar: "Curazao" });
 const RUTINA = planDeDestino({ rutina: true, mesRutina: "2026-09-01" });
-const ent = (extra = {}) => ({ gastoId: GASTO, anioId: ANIO, persona: "Persona A", destino: VIAJE, archivo: ARCHIVO, ...extra });
-// Un año con la carpeta de «Persona A» y sus doce meses ya armados, como los tiene el equipo.
+const ent = (extra = {}) => ({ gastoId: GASTO, registroId: REGISTRO, nombres: ["Persona A"], destino: VIAJE, archivo: ARCHIVO, ...extra });
+// «Registro» con el año 2026, su «Control de Gastos», la carpeta de «Persona A» y sus doce meses ya armados, como los tiene el equipo.
 function anioArmado(opciones){
   const d = drive(opciones);
-  const p = d.carpeta("Persona A", ANIO);
+  const anio = d.carpeta("2026", REGISTRO), control = d.carpeta("Control de Gastos", anio.id), p = d.carpeta("Persona A", control.id);
   const meses = Object.fromEntries(MESES.map((m, i) => [i + 1, d.carpeta(nombreDeMes(i + 1), p.id)]));
-  return { d, p, meses };
+  return { d, anio, control, p, meses };
 }
+const arbol = (d, padre, nivel = 0) => d.hijos(padre).flatMap(c => [`${"  ".repeat(nivel)}${c.name}`, ...arbol(d, c.id, nivel + 1)]);
+
+/* ---------- Reconocer un nombre ---------- */
+eq("normalizar: sin tildes, sin mayúsculas y con los espacios juntos", normalizar("  IVÁN   Pérez "), "ivan perez");
+eq("normalizar: «Iván» es «ivan»", normalizar("Iván") === normalizar("ivan"), true);
+eq("normalizar: la «ñ» también pierde su tilde (como la ve Drive al ordenar), pero «ñ» y «n» no se confunden con otra letra", [normalizar("Neuquén"), normalizar("Ñandú")], ["neuquen", "nandu"]);
+eq("normalizar: nada o nulo es vacío", [normalizar(""), normalizar(null), normalizar(undefined)], ["", "", ""]);
 
 /* ---------- Buscar y crear carpetas ---------- */
 {
-  const { d, p, meses } = anioArmado();
+  const { d, anio, control, p, meses } = anioArmado();
   d.carpeta("Persona A", OTRA_RAIZ);
-  eq("buscar: la carpeta de la persona, la de ese año y no la de otra raíz", (await carpetasDe(d.fetch, TOKEN, ANIO, "Persona A")).map(c => c.id), [p.id]);
-  eq("buscar: sin nombre trae todas las de adentro, de la más vieja a la más nueva", (await carpetasDe(d.fetch, TOKEN, p.id)).map(c => c.name).slice(0, 3), ["01. Enero", "02. Febrero", "03. Marzo"]);
-  eq("buscar: el nombre se compara sin importar mayúsculas", (await carpetasDe(d.fetch, TOKEN, ANIO, "persona a")).length, 1);
-  eq("buscar: pero una letra distinta (con y sin tilde) es otra carpeta", (await carpetasDe(d.fetch, TOKEN, ANIO, "Persóna A")).length, 0);
-  eq("buscar: una carpeta que no está", (await carpetasDe(d.fetch, TOKEN, ANIO, "Persona Z")).length, 0);
-  d.carpeta("D'Angelo \\ casa", ANIO);
-  eq("buscar: un nombre con comilla y barra se busca bien", (await carpetasDe(d.fetch, TOKEN, ANIO, "D'Angelo \\ casa")).length, 1);
-  eq("buscar: no trae archivos, solo carpetas", (d.archivo("Persona A", ANIO), (await carpetasDe(d.fetch, TOKEN, ANIO, "Persona A")).length), 1);
-  const papelera = d.carpeta("En la papelera", ANIO); papelera.trashed = true;
-  eq("buscar: lo que está en la papelera no cuenta", (await carpetasDe(d.fetch, TOKEN, ANIO, "En la papelera")).length, 0);
-  let falla; try{ await carpetasDe(d.fetch, TOKEN, "malo", "x"); }catch(e){ falla = e; }
-  eq("buscar: un ID que no parece de Drive ni se pregunta", [!!falla, d.llamadas.some(l => /malo/.test(l.q || ""))], [true, false]);
-  eq("buscar: toda pregunta lleva el permiso de la cuenta y «todas las unidades»", d.llamadas.every(l => l.auth === `Bearer ${TOKEN}` && l.todos === "true" && l.incluye === "true"), true);
+  eq("listar: las carpetas de adentro, de la más vieja a la más nueva", (await carpetasDe(d.fetch, TOKEN, p.id)).map(c => c.name).slice(0, 3), ["01. Enero", "02. Febrero", "03. Marzo"]);
+  eq("listar: no trae las de otra raíz", (await carpetasDe(d.fetch, TOKEN, control.id)).map(c => c.id), [p.id]);
+  d.archivo("Rendición de gastos - Ejemplo", control.id);
+  eq("listar: no trae archivos, solo carpetas", (await carpetasDe(d.fetch, TOKEN, control.id)).length, 1);
+  const papelera = d.carpeta("En la papelera", control.id); papelera.trashed = true;
+  eq("listar: lo que está en la papelera no cuenta", (await carpetasDe(d.fetch, TOKEN, control.id)).map(c => c.name), ["Persona A"]);
+  let falla; try{ await carpetasDe(d.fetch, TOKEN, "malo"); }catch(e){ falla = e; }
+  eq("listar: un ID que no parece de Drive ni se pregunta", [!!falla, d.llamadas.some(l => /malo/.test(l.q || ""))], [true, false]);
+  eq("listar: toda pregunta lleva el permiso de la cuenta y «todas las unidades»", d.llamadas.every(l => l.auth === `Bearer ${TOKEN}` && l.todos === "true" && l.incluye === "true"), true);
 }
 {
   const { d, p, meses } = anioArmado();
   const ya = await buscarOCrearCarpeta(d.fetch, TOKEN, p.id, "09. Septiembre");
   eq("crear: la que ya está se usa, no se crea otra", [ya.id, ya.creada, d.nombres(p.id).length], [meses[9].id, false, 12]);
   const nueva = await buscarOCrearCarpeta(d.fetch, TOKEN, meses[9].id, "Curazao");
-  eq("crear: la que falta se crea adentro de su carpeta", [nueva.creada, d.nombres(meses[9].id)], [true, ["Curazao"]]);
+  eq("crear: la que falta se crea adentro de su carpeta, con el nombre pedido", [nueva.creada, nueva.nombre, d.nombres(meses[9].id)], [true, "Curazao", ["Curazao"]]);
   const otra = await buscarOCrearCarpeta(d.fetch, TOKEN, meses[9].id, "Curazao");
   eq("crear: pedirla otra vez trae la misma", [otra.id === nueva.id, otra.creada, d.nombres(meses[9].id).length], [true, false, 1]);
   const mismoNombreAfuera = await buscarOCrearCarpeta(d.fetch, TOKEN, meses[10].id, "Curazao");
   eq("crear: el mismo nombre en otro mes es otra carpeta", [mismoNombreAfuera.id !== nueva.id, mismoNombreAfuera.creada], [true, true]);
   let falla; try{ await buscarOCrearCarpeta(d.fetch, TOKEN, "malo", "x"); }catch(e){ falla = e; }
   eq("crear: con un ID malo no hace nada", [!!falla, d.llamadas.filter(l => l.metodo === "POST").length], [true, 2]);
-  eq("crear: lo que se manda a Drive va como JSON y sin pedir nada raro", d.llamadas.filter(l => l.metodo === "POST").every(l => l.tipo === "application/json"), true);
+  eq("crear: lo que se manda a Drive va como JSON", d.llamadas.filter(l => l.metodo === "POST").every(l => l.tipo === "application/json"), true);
   eq("crear: las preguntas (GET) no llevan tipo de contenido", d.llamadas.filter(l => l.metodo === "GET").every(l => l.tipo === undefined), true);
 }
 {
+  // Reconocer una carpeta que ya está aunque el nombre no sea igual de escrito.
+  const { d, control, p } = anioArmado();
+  d.carpeta("Iván", control.id);
+  const r1 = await buscarOCrearCarpeta(d.fetch, TOKEN, control.id, ["Ivan"]);
+  eq("reconocer: «Ivan» es la carpeta «Iván» (sin tildes) y no se crea otra", [r1.creada, r1.nombre, d.nombres(control.id)], [false, "Iván", ["Persona A", "Iván"]]);
+  const r2 = await buscarOCrearCarpeta(d.fetch, TOKEN, control.id, ["PERSONA a"]);
+  eq("reconocer: sin importar mayúsculas", [r2.creada, r2.id], [false, p.id]);
+  const r3 = await buscarOCrearCarpeta(d.fetch, TOKEN, control.id, ["Apodo", "Persona A", "Persona A Pérez"]);
+  eq("reconocer: se prueba cada nombre en orden y gana el primero que existe", [r3.creada, r3.id], [false, p.id]);
+  const r4 = await buscarOCrearCarpeta(d.fetch, TOKEN, control.id, ["Lola", "Dolores"]);
+  eq("reconocer: si ninguno existe, se crea con el primero", [r4.creada, r4.nombre, d.nombres(control.id).includes("Lola"), d.nombres(control.id).includes("Dolores")], [true, "Lola", true, false]);
+  const r5 = await buscarOCrearCarpeta(d.fetch, TOKEN, control.id, ["Lola"]);
+  eq("reconocer: la que se creó se reconoce después", [r5.creada, r5.id === r4.id], [false, true]);
+  const r6 = await buscarOCrearCarpeta(d.fetch, TOKEN, control.id, ["Brian", "brian", "BRIAN"]);
+  eq("reconocer: nombres repetidos (solo cambian mayúsculas) crean una sola carpeta", [r6.creada, d.nombres(control.id).filter(n => normalizar(n) === "brian").length], [true, 1]);
+  const r7 = await buscarOCrearCarpeta(d.fetch, TOKEN, control.id, ["A/B"]);
+  eq("reconocer: las barras del nombre no rompen la carpeta", [r7.nombre, d.nombres(control.id).includes("A B")], ["A B", true]);
+  d.carpeta("D'Angelo casa", control.id);
+  eq("reconocer: un nombre con comilla se reconoce", (await buscarOCrearCarpeta(d.fetch, TOKEN, control.id, ["D'Angelo casa"])).creada, false);
+}
+{
   // Dos copias a la vez crean la misma carpeta: las dos tienen que quedarse con la más vieja.
-  const { d, p, meses } = anioArmado();
+  const { d, meses } = anioArmado();
   d.trasCrear = a => { d.trasCrear = null; const rival = d.carpeta(a.name, meses[9].id); rival.createdTime = "000000"; };
   const r = await buscarOCrearCarpeta(d.fetch, TOKEN, meses[9].id, "Curazao");
   const mas = d.hijos(meses[9].id).sort((a, b) => a.createdTime.localeCompare(b.createdTime))[0];
   eq("crear: si dos crean a la vez, se queda con la más vieja", [r.id, r.creada], [mas.id, true]);
 }
 {
-  const d = drive({ pagina: 3 });
-  for(let i = 0; i < 8; i++) d.carpeta("Otra " + i, ANIO);
-  const buscada = d.carpeta("Persona A", ANIO);
-  eq("buscar: una carpeta que está en la página 3 también se encuentra", (await carpetasDe(d.fetch, TOKEN, ANIO, "Persona A")).map(c => c.id), [buscada.id]);
-  eq("buscar: sin nombre trae todas, de todas las páginas, en orden", (await carpetasDe(d.fetch, TOKEN, ANIO)).map(c => c.name), [...Array.from({ length: 8 }, (_, i) => "Otra " + i), "Persona A"]);
-}
-{
   const d = drive({ pagina: 1 });
-  for(let i = 0; i < 8; i++) d.carpeta("Otra " + i, ANIO);
+  for(let i = 0; i < 8; i++) d.carpeta("Otra " + i, REGISTRO);
   const antes = d.llamadas.length;
-  const r = await carpetasDe(d.fetch, TOKEN, ANIO);
-  eq("buscar: no sigue pidiendo páginas para siempre (tope de 5)", [r.length, d.llamadas.length - antes], [5, 5]);
+  const r = await carpetasDe(d.fetch, TOKEN, REGISTRO);
+  eq("listar: no sigue pidiendo páginas para siempre (tope de 5)", [r.length, d.llamadas.length - antes], [5, 5]);
+  const d2 = drive({ pagina: 3 });
+  for(let i = 0; i < 8; i++) d2.carpeta("Otra " + i, REGISTRO);
+  eq("listar: trae las de todas las páginas, en orden", (await carpetasDe(d2.fetch, TOKEN, REGISTRO)).map(c => c.name), Array.from({ length: 8 }, (_, i) => "Otra " + i));
+  const buscada = d2.carpeta("Persona A", REGISTRO);
+  eq("buscar: una que está en la página 3 también se encuentra", (await buscarOCrearCarpeta(d2.fetch, TOKEN, REGISTRO, ["Persona A"])).id, buscada.id);
 }
 
 /* ---------- Subir un comprobante ---------- */
@@ -174,17 +196,40 @@ function anioArmado(opciones){
 
 /* ---------- La copia entera ---------- */
 {
-  const { d, p, meses } = anioArmado();
+  const { d, anio, control, p, meses } = anioArmado();
   const r = await copiarComprobante(d.fetch, TOKEN, ent());
   const hoja = d.hijos(meses[9].id)[0];
-  eq("copiar: un viaje queda en persona › mes › viaje", [r.ok, r.ya, r.creadas, hoja.name, d.nombres(hoja.id)], [true, false, ["hoja"], "Curazao", [ARCHIVO.nombre]]);
-  eq("copiar: el mes que ya estaba no se vuelve a crear", d.nombres(p.id).length, 12);
+  eq("copiar un viaje: queda en año › Control de Gastos › persona › mes › viaje", [r.ok, r.ya, r.creadas, hoja.name, d.nombres(hoja.id)], [true, false, ["hoja"], "Curazao", [ARCHIVO.nombre]]);
+  eq("copiar: lo que ya estaba no se vuelve a crear", [d.nombres(REGISTRO), d.nombres(anio.id), d.nombres(control.id), d.nombres(p.id).length], [["2026"], ["Control de Gastos"], ["Persona A"], 12]);
   const otra = await copiarComprobante(d.fetch, TOKEN, ent());
   eq("copiar: repetirla no sube nada de nuevo", [otra.ok, otra.ya, otra.creadas, d.nombres(hoja.id).length, d.hijos(meses[9].id).length], [true, true, [], 1, 1]);
   const rutina = await copiarComprobante(d.fetch, TOKEN, ent({ gastoId: GASTO2, destino: RUTINA, archivo: { ...ARCHIVO, nombre: "12-9-2026 - Cena - Rutina.pdf" } }));
   eq("copiar: la rutina queda en persona › mes › Rutina", [rutina.ok, d.nombres(meses[9].id)], [true, ["Curazao", "Rutina"]]);
   const deOtra = await copiarComprobante(d.fetch, TOKEN, ent({ gastoId: GASTO3, destino: planDeDestino({ rutina: false, desde: "2026-03-09", lugar: "Chile", deQuien: "Persona B" }) }));
   eq("copiar: un viaje de otra persona va a «Lugar - Persona» en el mes de su inicio", [deOtra.ok, d.nombres(meses[3].id)], [true, ["Chile - Persona B"]]);
+}
+{
+  // Todo lo que falta se crea: la primera vez que alguien rinde, y un año anterior o el que viene.
+  const d = drive();
+  const r = await copiarComprobante(d.fetch, TOKEN, ent({ nombres: ["Lola", "lola.m", "Dolores Martínez"] }));
+  eq("copiar con «Registro» vacío: crea el año, «Control de Gastos», la persona, el mes y el viaje", [r.ok, r.creadas], [true, ["año", "control", "persona", "mes", "hoja"]]);
+  eq("copiar: el árbol queda armado con los nombres de siempre", arbol(d, REGISTRO), ["2026", "  Control de Gastos", "    Lola", "      09. Septiembre", "        Curazao", "          5-9-2026 - Taxi - Curazao.pdf"]);
+  eq("copiar: la carpeta de la persona se crea con el PRIMER nombre", d.nombres(d.hijos(d.hijos(d.hijos(REGISTRO)[0].id)[0].id)[0].parents[0]).includes("Lola"), true);
+}
+{
+  const { d, control } = anioArmado();
+  const r = await copiarComprobante(d.fetch, TOKEN, ent({ destino: planDeDestino({ rutina: false, desde: "2025-11-20", lugar: "Quito" }), archivo: { ...ARCHIVO, nombre: "21-11-2025 - Hotel - Quito.pdf" } }));
+  eq("copiar algo de un año anterior: crea el 2025 con todo adentro", [r.ok, r.creadas.includes("año"), arbol(d, REGISTRO).filter(x => !x.startsWith("      ") || true).slice(-6)], [true, true, ["2025", "  Control de Gastos", "    Persona A", "      11. Noviembre", "        Quito", "          21-11-2025 - Hotel - Quito.pdf"]]);
+  const sig = await copiarComprobante(d.fetch, TOKEN, ent({ gastoId: GASTO2, destino: planDeDestino({ rutina: true, mesRutina: "2027-01-01" }), archivo: { ...ARCHIVO, nombre: "4-1-2027 - Cena - Rutina.pdf" } }));
+  eq("copiar en el año que viene: crea el 2027 sin que nadie lo cargue", [sig.ok, sig.creadas], [true, ["año", "control", "persona", "mes", "hoja"]]);
+  eq("copiar: no toca el 2026 que ya estaba", d.nombres(control.id), ["Persona A"]);
+}
+{
+  const { d, control, p } = anioArmado();
+  d.carpeta("Iván", control.id);
+  const r = await copiarComprobante(d.fetch, TOKEN, ent({ nombres: ["Ivan", "Iván Gómez"] }));
+  const iv = d.hijos(control.id).find(c => c.name === "Iván");
+  eq("copiar: una persona cuya carpeta ya existe con tilde usa esa y no crea «Ivan»", [r.ok, r.creadas.includes("persona"), d.nombres(control.id), d.hijos(iv.id).map(c => c.name)], [true, false, ["Persona A", "Iván"], ["09. Septiembre"]]);
 }
 {
   const { d, p, meses } = anioArmado();
@@ -194,27 +239,28 @@ function anioArmado(opciones){
   eq("copiar: si falta la carpeta del mes, la crea con su nombre", [r.ok, r.creadas, !!mes, d.nombres(mes.id)], [true, ["mes", "hoja"], true, ["Curazao"]]);
 }
 {
-  const d = drive();
-  const r = await copiarComprobante(d.fetch, TOKEN, ent({ persona: "Persona Z" }));
-  eq("copiar: si la carpeta de la persona no está, se avisa y NO se crea", [r.ok, r.motivo, r.reintentar, d.hijos(ANIO).length], [false, "sin-carpeta-de-persona", false, 0]);
-  eq("copiar: la carpeta de la persona se busca con su nombre, sin barras", (await copiarComprobante(d.fetch, TOKEN, ent({ persona: "Persona/A" }))).motivo, "sin-carpeta-de-persona");
+  const { d, meses } = anioArmado();
+  const viejo = d.carpeta("CURAZAO", meses[9].id);
+  const r = await copiarComprobante(d.fetch, TOKEN, ent());
+  eq("copiar: una carpeta de viaje que ya está con otras mayúsculas se usa y no se crea otra", [r.ok, r.creadas, d.nombres(meses[9].id), d.nombres(viejo.id)], [true, [], ["CURAZAO"], [ARCHIVO.nombre]]);
 }
 {
   const { d } = anioArmado();
   const sin = async extra => (await copiarComprobante(d.fetch, TOKEN, ent(extra)));
   eq("copiar: sin fecha de dónde sacar el mes", await sin({ destino: null }), { ok: false, motivo: "sin-fecha", reintentar: false });
-  eq("copiar: sin la carpeta «Control de Gastos» del año", [await sin({ anioId: null }), await sin({ anioId: "corto" })],
-    [{ ok: false, motivo: "sin-carpeta-del-año", reintentar: false }, { ok: false, motivo: "sin-carpeta-del-año", reintentar: false }]);
+  eq("copiar: sin la carpeta «Registro» cargada", [await sin({ registroId: null }), await sin({ registroId: "corto" })],
+    [{ ok: false, motivo: "sin-registro", reintentar: false }, { ok: false, motivo: "sin-registro", reintentar: false }]);
+  eq("copiar: sin ningún nombre para la persona", [await sin({ nombres: [] }), await sin({ nombres: ["", "  "] }), await sin({ nombres: null })],
+    Array(3).fill({ ok: false, motivo: "sin-nombre", reintentar: false }));
   eq("copiar: sin archivo", [await sin({ archivo: null }), await sin({ archivo: { ...ARCHIVO, bytes: new Uint8Array(0) } }), await sin({ archivo: { ...ARCHIVO, bytes: "texto" } })],
     Array(3).fill({ ok: false, motivo: "sin-archivo", reintentar: false }));
   eq("copiar: un archivo de más de 25 MB no se sube", await sin({ archivo: { ...ARCHIVO, bytes: new Uint8Array(25 * 1024 * 1024 + 1) } }), { ok: false, motivo: "muy-grande", reintentar: false });
   eq("copiar: uno de justo 25 MB sí", (await sin({ archivo: { ...ARCHIVO, bytes: new Uint8Array(25 * 1024 * 1024) } })).ok, true);
-  eq("copiar: lo rechazado antes de hablar con Drive no gasta ni una pregunta", d.llamadas.length > 0, true);
 }
 {
   const d = drive();
-  const r1 = await copiarComprobante(d.fetch, TOKEN, ent({ anioId: null })), r2 = await copiarComprobante(d.fetch, TOKEN, ent({ destino: null }));
-  eq("copiar: sin datos suficientes no se le pregunta nada a Drive", [r1.ok, r2.ok, d.llamadas.length], [false, false, 0]);
+  const r1 = await copiarComprobante(d.fetch, TOKEN, ent({ registroId: null })), r2 = await copiarComprobante(d.fetch, TOKEN, ent({ destino: null })), r3 = await copiarComprobante(d.fetch, TOKEN, ent({ nombres: [] }));
+  eq("copiar: sin datos suficientes no se le pregunta nada a Drive ni se crea nada", [r1.ok, r2.ok, r3.ok, d.llamadas.length], [false, false, false, 0]);
 }
 
 /* ---------- Cuando Drive dice que no ---------- */
@@ -252,26 +298,62 @@ await caso("error: crear una carpeta sin permiso, que lo arregle alguien", falla
   const segunda = await copiarComprobante(d.fetch, TOKEN, ent());
   eq("reintento: la segunda vez usa la carpeta que ya está y sube el archivo", [segunda.ok, segunda.creadas, d.hijos(meses[9].id).length, d.nombres(hoja.id)], [true, [], 1, [ARCHIVO.nombre]]);
 }
+{
+  // Un corte en medio de crear el camino: lo creado se reusa en el reintento (no quedan carpetas repetidas).
+  const d = drive();
+  d.fallas.push(fallaEn(500, {}, (m, u) => m === "POST" && u.pathname === "/drive/v3/files" && d.hijos(REGISTRO).length > 0 && d.llamadas.filter(l => l.metodo === "POST").length >= 3, { una: true }));
+  const a = await copiarComprobante(d.fetch, TOKEN, ent());
+  const b = await copiarComprobante(d.fetch, TOKEN, ent());
+  eq("reintento: un corte a mitad del camino no deja carpetas repetidas", [a.ok, b.ok, arbol(d, REGISTRO)], [false, true, ["2026", "  Control de Gastos", "    Persona A", "      09. Septiembre", "        Curazao", "          5-9-2026 - Taxi - Curazao.pdf"]]);
+}
 eq("motivo: sin cuerpo no se rompe", motivoDe({ estado: 500 }), { motivo: "google", reintentar: true });
 eq("motivo: lo que dice Google nunca sale", JSON.stringify(motivoDe({ estado: 403, cuerpo: { error: { message: "correo@example.org no puede" } } })).includes("example"), false);
 
-/* ---------- Elegir la carpeta de un año ---------- */
+/* ---------- A dónde iría, sin crear nada ---------- */
 {
-  const d = drive(); d.raizDe = () => ({ id: ANIO, name: "Control de Gastos", mimeType: CARPETA, trashed: false });
-  eq("carpeta del año: una carpeta compartida con la cuenta", await comprobarCarpeta(d.fetch, TOKEN, ANIO), { caso: "ok", id: ANIO, nombre: "Control de Gastos" });
-  eq("carpeta del año: un ID que no parece de Drive", await comprobarCarpeta(d.fetch, TOKEN, "corto"), { caso: "link" });
-  eq("carpeta del año: ni preguntar si el ID no parece de Drive", d.llamadas.length, 1);
-  eq("carpeta del año: una que no existe o no se compartió", await comprobarCarpeta(d.fetch, TOKEN, "NoExisteNiSeVeAbc"), { caso: "sinpermiso" });
-  const archivo = d.archivo("planilla", ANIO); archivo.mimeType = "application/vnd.google-apps.spreadsheet";
-  eq("carpeta del año: una planilla no es una carpeta", (await comprobarCarpeta(d.fetch, TOKEN, archivo.id)).caso, "nocarpeta");
-  const vieja = d.carpeta("Vieja", ANIO); vieja.trashed = true;
-  eq("carpeta del año: una en la papelera, no", (await comprobarCarpeta(d.fetch, TOKEN, vieja.id)).caso, "papelera");
-  const lectura = d.carpeta("Solo lectura", ANIO); lectura.capabilities = { canAddChildren: false };
-  eq("carpeta del año: si la cuenta no puede crear cosas adentro, no", (await comprobarCarpeta(d.fetch, TOKEN, lectura.id)).caso, "sinpermiso");
+  const { d } = anioArmado();
+  const r = await recorrerRuta(d.fetch, TOKEN, ent());
+  eq("recorrer: todo lo que ya está figura como existente, con el nombre que tiene en Drive", r, { ok: true, ruta: [
+    { nivel: "año", nombre: "2026", existe: true }, { nivel: "control", nombre: "Control de Gastos", existe: true }, { nivel: "persona", nombre: "Persona A", existe: true },
+    { nivel: "mes", nombre: "09. Septiembre", existe: true }, { nivel: "hoja", nombre: "Curazao", existe: false }] });
+  eq("recorrer: no crea ni sube nada", d.llamadas.filter(l => l.metodo !== "GET").length, 0);
+  eq("recorrer: con varios nombres para la persona, usa el primero que existe aunque no sea el primero de la lista", (await recorrerRuta(d.fetch, TOKEN, ent({ nombres: ["Apodo", "Persona A", "Persona A Pérez"] }))).ruta[2], { nivel: "persona", nombre: "Persona A", existe: true });
+  eq("recorrer: con un nombre de persona escrito distinto, muestra el que tiene en Drive", (await recorrerRuta(d.fetch, TOKEN, ent({ nombres: ["persona A"] }))).ruta[2], { nivel: "persona", nombre: "Persona A", existe: true });
+}
+{
+  const d = drive();
+  const r = await recorrerRuta(d.fetch, TOKEN, ent({ nombres: ["Lola", "Dolores"] }));
+  eq("recorrer: con «Registro» vacío, todo se crearía (con el primer nombre) y no se pregunta de más", [r.ruta.map(x => x.existe), r.ruta[2].nombre, d.llamadas.length], [[false, false, false, false, false], "Lola", 1]);
+}
+{
+  const { d, control } = anioArmado();
+  d.carpeta("Iván", control.id);
+  eq("recorrer: «Ivan» se reconoce como «Iván»", (await recorrerRuta(d.fetch, TOKEN, ent({ nombres: ["Ivan"] }))).ruta[2], { nivel: "persona", nombre: "Iván", existe: true });
+  eq("recorrer: sin «Registro», sin fecha o sin nombre lo dice y no pregunta", [await recorrerRuta(d.fetch, TOKEN, ent({ registroId: null })), await recorrerRuta(d.fetch, TOKEN, ent({ destino: null })), await recorrerRuta(d.fetch, TOKEN, ent({ nombres: [] }))],
+    [{ ok: false, motivo: "sin-registro", reintentar: false }, { ok: false, motivo: "sin-fecha", reintentar: false }, { ok: false, motivo: "sin-nombre", reintentar: false }]);
+  const e = anioArmado(); e.d.fallas.push({ cuando: () => true, estado: 404, cuerpo: {} });
+  eq("recorrer: si Drive dice que no, lo dice con una palabra", await recorrerRuta(e.d.fetch, TOKEN, ent()), { ok: false, motivo: "carpeta", reintentar: false });
+  const f = anioArmado(); f.d.fallas.push({ cuando: () => true, cortar: true });
+  eq("recorrer: un corte de red se reintenta", await recorrerRuta(f.d.fetch, TOKEN, ent()), { ok: false, motivo: "google", reintentar: true });
+}
+
+/* ---------- Elegir la carpeta «Registro» ---------- */
+{
+  const d = drive(); d.raizDe = () => ({ id: REGISTRO, name: "Registro", mimeType: CARPETA, trashed: false });
+  eq("comprobar: una carpeta compartida con la cuenta", await comprobarCarpeta(d.fetch, TOKEN, REGISTRO), { caso: "ok", id: REGISTRO, nombre: "Registro" });
+  eq("comprobar: un ID que no parece de Drive", await comprobarCarpeta(d.fetch, TOKEN, "corto"), { caso: "link" });
+  eq("comprobar: ni preguntar si el ID no parece de Drive", d.llamadas.length, 1);
+  eq("comprobar: una que no existe o no se compartió", await comprobarCarpeta(d.fetch, TOKEN, "NoExisteNiSeVeAbc"), { caso: "sinpermiso" });
+  const archivo = d.archivo("planilla", REGISTRO); archivo.mimeType = "application/vnd.google-apps.spreadsheet";
+  eq("comprobar: una planilla no es una carpeta", (await comprobarCarpeta(d.fetch, TOKEN, archivo.id)).caso, "nocarpeta");
+  const vieja = d.carpeta("Vieja", REGISTRO); vieja.trashed = true;
+  eq("comprobar: una en la papelera, no", (await comprobarCarpeta(d.fetch, TOKEN, vieja.id)).caso, "papelera");
+  const lectura = d.carpeta("Solo lectura", REGISTRO); lectura.capabilities = { canAddChildren: false };
+  eq("comprobar: si la cuenta no puede crear cosas adentro, no", (await comprobarCarpeta(d.fetch, TOKEN, lectura.id)).caso, "sinpermiso");
   d.fallas.push(fallaEn(403, { error: {} }, () => true, { una: true }));
-  eq("carpeta del año: 403 es que no tiene permiso", (await comprobarCarpeta(d.fetch, TOKEN, ANIO)).caso, "sinpermiso");
+  eq("comprobar: 403 es que no tiene permiso", (await comprobarCarpeta(d.fetch, TOKEN, REGISTRO)).caso, "sinpermiso");
   d.fallas.push(fallaEn(500, {}, () => true, { una: true }));
-  eq("carpeta del año: un error de Google es un error de Google", (await comprobarCarpeta(d.fetch, TOKEN, ANIO)).caso, "google");
+  eq("comprobar: un error de Google es un error de Google", (await comprobarCarpeta(d.fetch, TOKEN, REGISTRO)).caso, "google");
 }
 
 console.log(`${pass} pasaron, ${fail} fallaron`);
