@@ -64,6 +64,7 @@ jobs:
           node supabase/sync-calendar/pruebas/cuenta-de-servicio.mjs
           node supabase/functions/_pruebas/avisos.mjs
           node supabase/functions/_pruebas/brujula.mjs
+          node supabase/functions/_pruebas/gastos_drive.mjs
 
   publicar:
     name: Publicar en Supabase

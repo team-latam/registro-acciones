@@ -128,14 +128,19 @@ tocan eventos, comentarios ni la Agenda); se hace por etapas chicas; Drive y el 
 - Esta forma reemplaza a la que se había propuesto el 26/11 (viaje vinculado a mano, carpeta «Gastos» dentro de la visita): no es la que el usuario usa hoy para los comprobantes.
 
 **Diseño propuesto (a confirmar con el usuario antes de construir):**
-- Toldot **repite esa forma**: lo que ya existe lo usa tal cual y lo que falta (un año nuevo, una persona, un viaje) lo crea con el mismo nombre. El archivo se llama
-  `D-M-AAAA - Concepto - Actividad.pdf` (ya decidido arriba).
+- Toldot **repite esa forma**: lo que ya existe lo usa tal cual. Si falta **la carpeta del mes o la del viaje**, la crea con el mismo nombre; **la de «Control de Gastos» del año y la de
+  cada persona NO las crea** (las elige un admin; si la de la persona no está, la copia queda pendiente y se avisa: una carpeta creada por un error de tipeo quedaría perdida entre las del
+  equipo). El archivo se llama `D-M-AAAA - Concepto - Actividad.pdf` (ya decidido arriba) y, si ya hay otro con ese nombre, lleva « (2)», « (3)»…
 - La carpeta de cada persona **la elige un administrador una sola vez, de una lista** (los nombres cambian de una carpeta a otra, con y sin tilde: no se adivinan).
 - **Decidido por el usuario el 28/11/2026:** (1) las copias van **dentro de «Control de Gastos», como hoy** (se le ofreció una carpeta nueva solo para Toldot, que era lo recomendado
   porque así la cuenta no ve los sueldos; eligió las carpetas de hoy sabiendo que la cuenta puede abrir las planillas que hay en la de cada persona, incluida la del sueldo: Toldot
   nunca las abre, y cada enero hay que compartirle la carpeta del año nuevo); (2) la carpeta de un viaje se llama **«Lugar»**, o **«Lugar - Persona»** cuando el viaje es de otra
   persona, igual que hoy; (3) un viaje va en **el mes en que empieza** (la rutina, en su mes).
 - «Sin vincular»: no se copia hasta que tenga destino; queda en el sistema.
+- **Hecho en la rama (28/11/2026):** el módulo que arma el destino y copia (`supabase/functions/_compartido/gastos_drive.mjs`) con sus pruebas contra un Drive de mentira
+  (`supabase/functions/_pruebas/gastos_drive.mjs`, 115 comprobaciones; en el trabajo «Funciones de Supabase»). El rompe-código lo mide en **116 de 119 roturas detectadas (97 %)**;
+  las 3 que quedan son equivalentes (un `>` contra `>=` donde el borde da lo mismo, un estado HTTP 300 que Drive no usa y el tope de 30 nombres repetidos). Todavía no habla con
+  nada real: faltan la base (estado de cada copia, carpetas del año y de las personas), la función de Supabase, la pantalla de admin y la llave de la cuenta.
 - **Primero en el sistema, la copia sigue sola:** si Google falla, el comprobante no se pierde, queda «pendiente» y se reintenta; la pantalla lo dice.
 - La función de Supabase (como la de Brújula) pide la sesión, le pregunta a la base si esa persona puede ver ese comprobante y arma el destino **desde la base**,
   nunca desde lo que mande el navegador. Los IDs de las carpetas viven en la base, no en el repo (es público); los nombres de las personas, tampoco van al repo.

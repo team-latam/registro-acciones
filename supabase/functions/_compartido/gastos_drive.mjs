@@ -1,0 +1,201 @@
+/* ======================================================================
+   Gastos: la copia de cada comprobante a Google Drive
+   ======================================================================
+   Etapa 2 del módulo de Gastos (docs/rendicion-gastos/README.md, «Etapa 2»).
+   Cada comprobante se guarda primero en Toldot; esta parte lo copia a la carpeta de
+   Drive del equipo, con la forma que ya tienen las carpetas (la mostró el usuario el 28/11/2026):
+
+     Control de Gastos (del año) › <persona> › NN. Mes › <viaje o «Rutina»> › <archivo>
+
+   - «Control de Gastos» del año y la carpeta de cada persona los elige un admin (Toldot no
+     los inventa): si la de la persona no está, NO se crea (se avisa): una carpeta creada por
+     un error de tipeo quedaría perdida en medio de las del equipo.
+   - La carpeta del mes («09. Septiembre») y la del viaje («Lugar», o «Lugar - Persona» cuando
+     el viaje es de otra persona, o «Rutina») se usan si existen y si no se crean.
+   - Un viaje va en el mes en que EMPIEZA; la rutina, en su mes.
+   - El archivo se llama «D-M-AAAA - Concepto - Actividad.ext». Cada archivo lleva marcado de qué
+     gasto es (`appProperties.toldot_gasto`): si la copia se repite (un reintento después de que
+     la base no alcanzó a anotarla), no se sube dos veces.
+
+   Es JavaScript sin nada de Node ni de Deno (como google.mjs y brujula.mjs): se prueba con un
+   Drive de mentira en supabase/functions/_pruebas/gastos_drive.mjs.
+   ====================================================================== */
+
+// Subir archivos y crear carpetas necesita el permiso de escribir en Drive; la cuenta solo ve lo que se le comparte.
+export const ALCANCE_DRIVE = "https://www.googleapis.com/auth/drive";
+const DRIVE = "https://www.googleapis.com/drive/v3/files";
+const SUBIDA = "https://www.googleapis.com/upload/drive/v3/files";
+const CARPETA = "application/vnd.google-apps.folder";
+const ID = /^[A-Za-z0-9_-]{10,100}$/;
+const GASTO_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const MAX_PAGINAS = 5;
+const MAX_BYTES = 25 * 1024 * 1024;
+
+export const MESES = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+
+/* ---------- Nombres ---------- */
+// Un nombre de carpeta o de archivo: sin las barras ni los caracteres que Drive y los sistemas de archivos no quieren,
+// sin espacios de más y con un largo razonable. Lo que queda vacío se llama «Sin nombre».
+export function limpiarNombre(texto, max = 100){
+  let t = String(texto ?? "").normalize("NFC").replace(/[\u0000-\u001f\u007f\\/:*?"<>|]+/g, " ").replace(/\s+/g, " ").trim();
+  if(t.length > max) t = t.slice(0, max).trim();
+  return t || "Sin nombre";
+}
+// «09. Septiembre»: así se llaman las doce carpetas de los meses que ya tiene cada persona.
+export function nombreDeMes(mes){
+  const m = Number(mes);
+  if(!Number.isInteger(m) || m < 1 || m > 12) return null;
+  return `${String(m).padStart(2, "0")}. ${MESES[m - 1]}`;
+}
+// «Lugar», o «Lugar - Persona» cuando el viaje es de otra persona (como se ve en las carpetas de hoy).
+export function nombreDelViaje(lugar, deQuien){
+  const l = limpiarNombre(lugar, 80);
+  const q = String(deQuien ?? "").trim();
+  return q ? `${l} - ${limpiarNombre(q, 40)}` : l;
+}
+const EXTENSIONES = { "application/pdf": ".pdf", "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/heic": ".heic", "image/heif": ".heif" };
+// «5-9-2026 - Concepto - Actividad.pdf»: el día y el mes sin cero adelante, como en el nombre acordado.
+export function nombreDelArchivo({ fecha, concepto, actividad, nombreOriginal, tipo }){
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(fecha ?? ""));
+  const dia = m ? `${Number(m[3])}-${Number(m[2])}-${m[1]}` : "Sin fecha";
+  const e = /\.[A-Za-z0-9]{1,8}$/.exec(String(nombreOriginal ?? ""));
+  const ext = e ? e[0].toLowerCase() : (EXTENSIONES[String(tipo ?? "").toLowerCase()] || "");
+  const act = limpiarNombre(actividad, 60);
+  const resto = ` - ${act}`;
+  // El concepto se acorta lo justo para que el nombre entero no pase de 150 letras.
+  const tope = Math.max(10, 150 - dia.length - 3 - resto.length - ext.length);
+  return `${dia} - ${limpiarNombre(concepto, tope)}${resto}${ext}`;
+}
+
+/* ---------- A dónde va ---------- */
+// De los datos de la rendición, en qué mes va y cómo se llama la carpeta de adentro.
+//   rutina: { mesRutina: "AAAA-MM-01" }
+//   viaje:  { desde: "AAAA-MM-DD" (o, si falta, la fecha del gasto), lugar, deQuien }
+// Contesta { anio, mes, carpetaMes, carpetaHoja, actividad } o null si falta de dónde sacar el mes.
+export function planDeDestino({ rutina, mesRutina, desde, fechaGasto, lugar, deQuien }){
+  const f = rutina ? mesRutina : (desde || fechaGasto);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(f ?? ""));
+  if(!m) return null;
+  const carpetaMes = nombreDeMes(Number(m[2]));
+  if(!carpetaMes) return null;
+  const carpetaHoja = rutina ? "Rutina" : nombreDelViaje(lugar, deQuien);
+  return { anio: Number(m[1]), mes: Number(m[2]), carpetaMes, carpetaHoja, actividad: rutina ? "Rutina" : limpiarNombre(lugar, 60) };
+}
+
+/* ---------- Hablar con Drive ---------- */
+const comilla = t => String(t).replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+const mismoNombre = (a, b) => String(a).normalize("NFC").toLowerCase() === String(b).normalize("NFC").toLowerCase();
+async function pedir(traer, token, metodo, url, cuerpo, tipo = "application/json"){
+  const r = await traer(url, { method: metodo, headers: { Authorization: `Bearer ${token}`, ...(cuerpo !== undefined ? { "Content-Type": tipo } : {}) },
+    body: cuerpo === undefined ? undefined : (typeof cuerpo === "string" || cuerpo instanceof Uint8Array ? cuerpo : JSON.stringify(cuerpo)) });
+  return { estado: r.status, cuerpo: await r.json().catch(() => ({})) };
+}
+// Por qué no se pudo, en una palabra que la pantalla explica (nunca lo que dijo Google: puede traer nombres o correos).
+// `reintentar`: si vale la pena volver a probar solo (un corte, un límite) o hace falta que alguien arregle algo (un permiso).
+export function motivoDe(r){
+  const m = String(r && r.cuerpo && r.cuerpo.error && r.cuerpo.error.message || "");
+  if(r.estado === 404) return { motivo: "carpeta", reintentar: false };
+  if(r.estado === 429 || (r.estado === 403 && /rate|quota|limit/i.test(m))) return { motivo: "limite", reintentar: true };
+  if(r.estado === 403) return { motivo: "permiso", reintentar: false };
+  if(r.estado === 400) return { motivo: "rechazado", reintentar: false };
+  // 401 (el permiso de un rato venció), 5xx y lo demás: un corte de Google, se vuelve a probar solo.
+  return { motivo: "google", reintentar: true };
+}
+class Falla extends Error { constructor(r){ super("drive"); this.r = r; } }
+const ok = r => { if(r.estado < 200 || r.estado >= 300) throw new Falla(r); return r.cuerpo; };
+
+const COMUN = { supportsAllDrives: "true", includeItemsFromAllDrives: "true" };
+async function listar(traer, token, q, campos){
+  const salida = [];
+  let pagina = "";
+  for(let i = 0; i < MAX_PAGINAS; i++){
+    const p = new URLSearchParams({ ...COMUN, q, orderBy: "createdTime", pageSize: "100", fields: `nextPageToken,files(${campos})`, ...(pagina ? { pageToken: pagina } : {}) });
+    const c = ok(await pedir(traer, token, "GET", `${DRIVE}?${p}`));
+    salida.push(...(c.files || []));
+    pagina = c.nextPageToken || "";
+    if(!pagina) break;
+  }
+  return salida;
+}
+const idValido = id => typeof id === "string" && ID.test(id);
+
+// Las carpetas de adentro de una carpeta (de la más vieja a la más nueva). Con `nombre`, solo las que se llaman así.
+export async function carpetasDe(traer, token, padreId, nombre){
+  if(!idValido(padreId)) throw new Falla({ estado: 400, cuerpo: {} });
+  const filtro = nombre === undefined ? "" : ` and name = '${comilla(nombre)}'`;
+  const todas = await listar(traer, token, `'${padreId}' in parents and trashed = false and mimeType = '${CARPETA}'${filtro}`, "id,name,createdTime");
+  return nombre === undefined ? todas : todas.filter(c => mismoNombre(c.name, nombre));
+}
+// Usa la carpeta que ya está; si no está, la crea. Si dos copias a la vez crean la misma, las dos se quedan con la más vieja.
+export async function buscarOCrearCarpeta(traer, token, padreId, nombre){
+  const ya = await carpetasDe(traer, token, padreId, nombre);
+  if(ya.length) return { id: ya[0].id, creada: false };
+  const c = ok(await pedir(traer, token, "POST", `${DRIVE}?${new URLSearchParams({ ...COMUN, fields: "id" })}`, { name: nombre, mimeType: CARPETA, parents: [padreId] }));
+  const despues = await carpetasDe(traer, token, padreId, nombre);
+  return { id: despues.length ? despues[0].id : c.id, creada: true };
+}
+
+// ¿Ese link es de una carpeta donde Toldot puede crear cosas? (para que un admin elija «Control de Gastos» de un año)
+export async function comprobarCarpeta(traer, token, id){
+  if(!idValido(id)) return { caso: "link" };
+  const r = await pedir(traer, token, "GET", `${DRIVE}/${encodeURIComponent(id)}?${new URLSearchParams({ ...COMUN, fields: "id,name,mimeType,trashed,capabilities(canAddChildren)" })}`);
+  if(r.estado === 404 || r.estado === 403) return { caso: "sinpermiso" };
+  if(r.estado !== 200) return { caso: "google" };
+  const c = r.cuerpo;
+  if(c.trashed) return { caso: "papelera" };
+  if(c.mimeType !== CARPETA) return { caso: "nocarpeta" };
+  if(!(c.capabilities && c.capabilities.canAddChildren)) return { caso: "sinpermiso" };
+  return { caso: "ok", id: c.id, nombre: String(c.name || "") };
+}
+
+/* ---------- Subir el comprobante ---------- */
+function multipart(metadatos, tipo, bytes){
+  const borde = "toldot" + Math.random().toString(36).slice(2, 12);
+  const codificar = s => new TextEncoder().encode(s);
+  const a = codificar(`--${borde}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadatos)}\r\n--${borde}\r\nContent-Type: ${tipo}\r\n\r\n`);
+  const z = codificar(`\r\n--${borde}--`);
+  const todo = new Uint8Array(a.length + bytes.length + z.length);
+  todo.set(a, 0); todo.set(bytes, a.length); todo.set(z, a.length + bytes.length);
+  return { cuerpo: todo, tipo: `multipart/related; boundary=${borde}` };
+}
+// Sube el archivo a una carpeta. Si ya hay uno de ese mismo gasto, no sube otro. Si el nombre ya lo usa otro archivo, le suma « (2)», « (3)»…
+export async function subirComprobante(traer, token, { padreId, nombre, tipo, bytes, gastoId }){
+  if(!idValido(padreId) || !GASTO_ID.test(String(gastoId))) throw new Falla({ estado: 400, cuerpo: {} });
+  const yaEsta = await listar(traer, token, `'${padreId}' in parents and trashed = false and appProperties has { key='toldot_gasto' and value='${gastoId}' }`, "id,name");
+  if(yaEsta.length) return { id: yaEsta[0].id, nombre: yaEsta[0].name, ya: true };
+  const punto = nombre.lastIndexOf(".");
+  const base = punto > 0 ? nombre.slice(0, punto) : nombre, ext = punto > 0 ? nombre.slice(punto) : "";
+  let final = nombre;
+  for(let n = 2; n < 30; n++){
+    const hay = await listar(traer, token, `'${padreId}' in parents and trashed = false and name = '${comilla(final)}'`, "id,name");
+    if(!hay.some(f => mismoNombre(f.name, final))) break;
+    final = `${base} (${n})${ext}`;
+  }
+  const m = multipart({ name: final, parents: [padreId], appProperties: { toldot_gasto: gastoId } }, tipo || "application/octet-stream", bytes);
+  const c = ok(await pedir(traer, token, "POST", `${SUBIDA}?${new URLSearchParams({ uploadType: "multipart", supportsAllDrives: "true", fields: "id,name" })}`, m.cuerpo, m.tipo));
+  return { id: c.id, nombre: c.name, ya: false };
+}
+
+/* ---------- La copia entera ---------- */
+// ent: { gastoId, anioId (la carpeta «Control de Gastos» del año), persona (el nombre de su carpeta), destino (planDeDestino),
+//        archivo: { nombre, tipo, bytes } }
+// Contesta { ok: true, id, ya, creadas: ["mes", "hoja"] } o { ok: false, motivo, reintentar }.
+export async function copiarComprobante(traer, token, ent){
+  try{
+    if(!idValido(ent.anioId)) return { ok: false, motivo: "sin-carpeta-del-año", reintentar: false };
+    if(!ent.destino) return { ok: false, motivo: "sin-fecha", reintentar: false };
+    if(!ent.archivo || !(ent.archivo.bytes instanceof Uint8Array) || !ent.archivo.bytes.length) return { ok: false, motivo: "sin-archivo", reintentar: false };
+    if(ent.archivo.bytes.length > MAX_BYTES) return { ok: false, motivo: "muy-grande", reintentar: false };
+    // La carpeta de la persona tiene que existir: si no está, se avisa (no se crea, para no llenar «Control de Gastos» de carpetas por un error de tipeo).
+    const persona = await carpetasDe(traer, token, ent.anioId, limpiarNombre(ent.persona, 100));
+    if(!persona.length) return { ok: false, motivo: "sin-carpeta-de-persona", reintentar: false };
+    const mes = await buscarOCrearCarpeta(traer, token, persona[0].id, ent.destino.carpetaMes);
+    const hoja = await buscarOCrearCarpeta(traer, token, mes.id, ent.destino.carpetaHoja);
+    const sub = await subirComprobante(traer, token, { padreId: hoja.id, nombre: ent.archivo.nombre, tipo: ent.archivo.tipo, bytes: ent.archivo.bytes, gastoId: ent.gastoId });
+    return { ok: true, id: sub.id, ya: sub.ya, creadas: [mes.creada ? "mes" : null, hoja.creada ? "hoja" : null].filter(Boolean) };
+  }catch(e){
+    if(e instanceof Falla) return { ok: false, ...motivoDe(e.r) };
+    // Un corte de red u otra cosa inesperada: se vuelve a intentar solo. No se devuelve el texto (puede traer nombres).
+    return { ok: false, motivo: "google", reintentar: true };
+  }
+}
