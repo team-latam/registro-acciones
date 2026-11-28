@@ -119,16 +119,24 @@ tocan eventos, comentarios ni la Agenda); se hace por etapas chicas; Drive y el 
 - Las copias van **dentro de «Registro»** (la carpeta de siempre), no en una carpeta nueva. Se le avisó que así la cuenta puede tocar todo «Registro»
   (la opción recomendada era una carpeta aparte); queda abierto si se comparte «Registro» entero o solo la carpeta del año en curso.
 
-**Diseño propuesto (a confirmar con el usuario antes de construir el destino de cada archivo):**
-- Una actividad que tiene carpeta («Registro › año › Visitas / Seminarios / Actividades / Reuniones › carpeta de la actividad »): el comprobante va a su
-  subcarpeta «Gastos», y adentro una por persona (lo ya acordado). La carpeta de la actividad **la vincula un admin una vez, eligiéndola de una lista**
-  (las del año); el sistema no adivina por el nombre. Si no hay, el sistema la crea con la convención de siempre («Lugar, País - d/m a d/m»).
-- La rutina del mes: «Registro › año › Control de Gastos › persona › mes» (como está armado hoy).
+**La forma real de las carpetas (la mostró el usuario el 28/11/2026, con capturas; se repite cada año):**
+`Registro › <año> › Control de Gastos › <persona> › NN. Mes › <viaje o «Rutina»> › comprobantes`.
+- Las carpetas de las personas ya existen (una por persona), y adentro las **doce de los meses con el nombre «01. Enero» … «12. Diciembre»** ya armadas.
+- En cada mes hay una carpeta **por viaje** («Lugar», y «Lugar - Persona» cuando el viaje es de otra persona, como se ve en las carpetas de hoy) y una **«Rutina»**.
+- Al lado de las carpetas de meses, en la de cada persona, están sus planillas: «Rendición de gastos», un libro de movimientos que **lleva el sueldo** y un resumen.
+  Esto cambia el riesgo de dar acceso a esa carpeta (ver abajo).
+- Esta forma reemplaza a la que se había propuesto el 26/11 (viaje vinculado a mano, carpeta «Gastos» dentro de la visita): no es la que el usuario usa hoy para los comprobantes.
+
+**Diseño propuesto (a confirmar con el usuario antes de construir):**
+- Toldot **repite esa forma**: lo que ya existe lo usa tal cual y lo que falta (un año nuevo, una persona, un viaje) lo crea con el mismo nombre. El archivo se llama
+  `D-M-AAAA - Concepto - Actividad.pdf` (ya decidido arriba).
+- La carpeta de cada persona **la elige un administrador una sola vez, de una lista** (los nombres cambian de una carpeta a otra, con y sin tilde: no se adivinan).
+- A decidir: **dónde** (carpeta nueva solo para Toldot, con la misma forma por dentro, que es lo recomendado porque la cuenta no ve los sueldos; o dentro de «Control de Gastos», como hoy,
+  con esa exposición), **cómo se llama la carpeta de un viaje** (como hoy) y **en qué mes va un viaje** (el de su inicio; la rutina, en su mes).
 - «Sin vincular»: no se copia hasta que tenga destino; queda en el sistema.
-- El archivo se llama `D-M-AAAA - Concepto - Actividad.pdf` (ya decidido arriba).
 - **Primero en el sistema, la copia sigue sola:** si Google falla, el comprobante no se pierde, queda «pendiente» y se reintenta; la pantalla lo dice.
 - La función de Supabase (como la de Brújula) pide la sesión, le pregunta a la base si esa persona puede ver ese comprobante y arma el destino **desde la base**,
-  nunca desde lo que mande el navegador. Los IDs de las carpetas viven en la base, no en el repo (es público).
+  nunca desde lo que mande el navegador. Los IDs de las carpetas viven en la base, no en el repo (es público); los nombres de las personas, tampoco van al repo.
 
 ### Etapa 1, por partes
 
