@@ -1175,6 +1175,39 @@
   .gx-f-der small{ font-size:12px; color:var(--text-muted); white-space:nowrap; }
   .gx-nada{ margin:8px 0 12px; }
   .gx-subir-aca{ margin:2px 0 12px; }
+  /* Viajes con varios destinos (28/11/2026): la etiqueta de cada gasto, el bloque de destinos, la ventana para sumar y el cuadro «Por destino». */
+  .gx-dest{ display:inline-flex; align-items:center; gap:5px; align-self:flex-start; max-width:100%; font-size:11.5px; font-weight:600; border-radius:999px; padding:1px 9px; margin-top:2px;
+    border:1px solid var(--d); background:color-mix(in srgb, var(--d) 11%, var(--card)); color:var(--text); }
+  .gx-dest i{ width:8px; height:8px; border-radius:50%; background:var(--d); display:inline-block; flex:none; }
+  .gx-viaje-mas{ margin:-4px 0 8px; }
+  .gx-viaje{ background:var(--card); border:1px solid var(--border); border-radius:var(--radius-md); padding:12px 14px; margin:6px 0 14px; display:flex; flex-direction:column; gap:8px; }
+  .gx-viaje h3, .gx-pordest h3{ margin:0; font-size:12px; letter-spacing:.06em; text-transform:uppercase; color:var(--text-muted); }
+  .gx-vdests{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .gx-vdest{ display:inline-flex; align-items:center; gap:7px; max-width:100%; border:1px solid var(--border); background:var(--chip-bg); border-radius:999px; padding:5px 12px; font-weight:600; font-size:13.5px; color:var(--ink); }
+  .gx-vdest i{ width:10px; height:10px; border-radius:50%; display:inline-block; flex:none; }
+  .gx-vdest small{ font-weight:400; color:var(--text-muted); }
+  .gx-vdest-x{ border:0; background:none; color:var(--text-muted); cursor:pointer; padding:0 0 0 2px; font-size:13px; }
+  .gx-vmas{ border:1px dashed var(--celeste-dark); background:var(--celeste-soft); color:var(--link); border-radius:999px; padding:5px 12px; font-weight:600; font-size:13.5px; cursor:pointer; }
+  .gx-vpista{ font-size:12.5px; color:var(--text-muted); }
+  .gx-vnombre-form{ display:flex; flex-direction:column; gap:8px; }
+  .gx-vnombre-abrir{ align-self:flex-start; }
+  .gx-modal-viaje{ max-width:540px; }
+  .gx-vopts{ display:flex; flex-direction:column; gap:10px; margin:14px 0; }
+  .gx-vopt{ display:flex; gap:12px; align-items:flex-start; border:1px solid var(--border); border-radius:var(--radius-sm); padding:12px; background:var(--surface-soft); cursor:pointer; }
+  .gx-vopt.on{ border-color:var(--celeste-dark); background:var(--celeste-soft); }
+  .gx-vopt.off{ opacity:.6; cursor:not-allowed; }
+  .gx-vopt input{ margin-top:4px; width:18px; height:18px; flex:none; }
+  .gx-vopt b{ display:block; }
+  .gx-vopt small{ color:var(--text-muted); }
+  .gx-vnota{ background:var(--warn-bg); border:1px solid var(--warn-border); color:var(--warn-text); border-radius:var(--radius-sm); padding:10px 12px; font-size:13.5px; margin:0 0 14px; }
+  .gx-pordest{ background:var(--card); border:1px solid var(--border); border-radius:var(--radius-md); padding:14px; margin:12px 0; display:flex; flex-direction:column; gap:12px; }
+  .gx-pd-barra{ display:flex; height:34px; border-radius:10px; overflow:hidden; border:1px solid var(--border); }
+  .gx-pd-barra div{ display:flex; align-items:center; justify-content:center; font-size:12.5px; font-weight:700; color:#fff; white-space:nowrap; overflow:hidden; }
+  .gx-pd-fila{ display:grid; grid-template-columns:1fr auto auto; gap:6px 16px; align-items:baseline; padding:7px 0; border-bottom:1px solid var(--border); }
+  .gx-pd-fila b{ display:flex; align-items:center; gap:8px; min-width:0; overflow-wrap:anywhere; }
+  .gx-pd-fila b i{ width:10px; height:10px; border-radius:50%; display:inline-block; flex:none; }
+  .gx-pd-fila small{ grid-column:1/-1; color:var(--text-muted); font-size:12px; margin-top:-4px; padding-inline-start:18px; }
+  .gx-pd-pct{ color:var(--text-muted); font-size:12.5px; min-width:52px; text-align:end; }
   .gx-total{ display:flex; justify-content:space-between; align-items:baseline; gap:10px; flex-wrap:wrap; padding:10px 14px; border-radius:var(--radius-md); background:var(--surface-alt); margin-bottom:10px; font-size:13.5px; }
   .gx-total b{ font-size:15px; color:var(--ink-strong); }
   .gx-rapido{ border:1px solid var(--border); border-radius:var(--radius-md); background:var(--card); padding:10px 14px; margin-bottom:12px; }
@@ -5540,6 +5573,12 @@
   </div>
 </div>
 
+<!-- Sumar otro destino a un viaje (32-gastos-destinos.sql): elegir la otra visita y juntarlas. -->
+<div class="modal-overlay" id="viajeOverlay" hidden>
+  <div class="modal modal-wrap gx-modal-viaje" role="dialog" aria-modal="true" aria-labelledby="viajeTitle">
+    <div id="viajeBody"></div>
+  </div>
+</div>
 <!-- Un gasto (27-gastos.sql): el comprobante y sus datos para confirmar o corregir. -->
 <div class="modal-overlay" id="gastoOverlay" hidden>
   <div class="modal modal-wrap gx-modal" role="dialog" aria-modal="true" aria-labelledby="gastoTitle">
@@ -10701,7 +10740,7 @@ function crearSupabaseStore(sb, opciones = {}){
       // `conArchivos`: firmar las direcciones de los comprobantes (cientos de pedidos a Storage para un admin). Solo
       // hace falta cuando se ve la pantalla de Gastos; antes se hacía al abrir la app, en la de todos (20/11).
       subscribe(alCambiar, alFallar, conArchivos){
-        const tablas = ["gastos_rendiciones", "gastos", "gastos_comentarios", "gastos_movimientos", "gastos_cambios"];
+        const tablas = ["gastos_rendiciones", "gastos_destinos", "gastos", "gastos_comentarios", "gastos_movimientos", "gastos_cambios"];
         const datos = {};
         const bajas = tablas.map(tabla => enVivo({ tabla, clave: "id", alFallar,
           ...(tabla === "gastos" || tabla === "gastos_movimientos" || tabla === "gastos_cambios" ? { firmaAdjuntos: !!conArchivos, afinar: f => resolverAdjuntos(aObjeto(f)) } : {}),
@@ -10749,6 +10788,24 @@ function crearSupabaseStore(sb, opciones = {}){
         revienta(await sb.from("gastos").update({ archivo: ruta }).eq("id", id));
         await refrescar("gastos", id);
         return ruta;
+      },
+      // Viajes con varios destinos (32-gastos-destinos.sql): sumar otra actividad al viaje (junta la rendición propia de esa actividad, si había),
+      // sacarla (solo sin gastos) y el nombre a mano. La base controla todo; acá solo se vuelve a leer lo que cambia.
+      async sumarDestino(rendicionId, post){
+        const { data, error } = await sb.rpc("gastos_destino_sumar", { p_rendicion: rendicionId, p_post: post });
+        if(error) throw error;
+        await Promise.all(["gastos_rendiciones", "gastos_destinos", "gastos", "gastos_cambios"].map(recargarTabla));
+        return data;
+      },
+      async sacarDestino(rendicionId, destinoId){
+        const { error } = await sb.rpc("gastos_destino_sacar", { p_rendicion: rendicionId, p_destino: destinoId });
+        if(error) throw error;
+        await Promise.all(["gastos_rendiciones", "gastos_destinos", "gastos"].map(recargarTabla));
+      },
+      async nombrarViaje(rendicionId, nombre){
+        const { error } = await sb.rpc("gastos_viaje_nombrar", { p_rendicion: rendicionId, p_nombre: nombre });
+        if(error) throw error;
+        await recargarTabla("gastos_rendiciones");
       },
       async abrirRendicion({ post, mes }){
         const { data, error } = await sb.rpc("gastos_rendicion_abrir", { p_post: post || null, p_mes: mes || null });
@@ -15560,7 +15617,7 @@ const TABLAS_DE_LA_COPIA = {
   access_requests: "email", user_prefs: "email", app_config: "key", audit_log: "id",
   calendar_sugerencias: "evento", calendar_sacados: "evento", personas: "id",
   agenda_listas: "id", instituciones: "id", contactos: "id", problemas: "id",
-  gastos_rendiciones: "id", gastos: "id", gastos_comentarios: "id", gastos_movimientos: "id", gastos_cambios: "id",
+  gastos_rendiciones: "id", gastos_destinos: "id", gastos: "id", gastos_comentarios: "id", gastos_movimientos: "id", gastos_cambios: "id",
   brujula_planillas: "id", brujula_carpetas: "id", brujula_paquetes: "id", brujula_paquete_carpetas: "id",
   gastos_drive_ajustes: "una", gastos_drive: "gasto_id",
 };
@@ -22770,6 +22827,11 @@ function tourSteps(){
       "Upload photos or PDFs of your receipts: the system reads them and you confirm. “To report” is what you need to complete and send; “Expense reports”, what you've already sent; “Running balance”, what you're owed or owe; “My statistics”, what you spent on.",
       "Envie as fotos ou os PDF dos seus comprovantes: o sistema lê e você confirma. «A prestar» é o que você precisa completar e mandar; «Prestações», o que já mandou; «Conta corrente», o que te devem ou você deve; «Minhas estatísticas», em que você gastou.",
       "העלו תמונות או קובצי PDF של הקבלות: המערכת קוראת אותן ואתם מאשרים. «לדיווח» הוא מה שצריך להשלים ולשלוח; «דוחות הוצאות» — מה ששלחתם; «חשבון שוטף» — מה שחייבים לכם או שאתם חייבים; «הסטטיסטיקות שלי» — על מה הוצאתם.")
+        // Un viaje con varios destinos (28/11/2026): se rinde junto y se ve cuánto fue a cada uno.
+        + " " + t("Si un viaje pasó por varios lugares, en su rendición tocá «Sumar otro destino al viaje»: se rinde junto y ves cuánto gastaste en cada uno.",
+          "If a trip went through several places, tap “Add another destination to the trip” in its report: it's reported together and you see how much you spent in each.",
+          "Se uma viagem passou por vários lugares, na prestação dela toque em «Somar outro destino à viagem»: ela é prestada junto e você vê quanto gastou em cada um.",
+          "אם נסיעה עברה בכמה מקומות, בדוח שלה הקישו על «הוספת יעד נוסף לנסיעה»: היא מדווחת יחד ורואים כמה הוצאתם בכל אחד.")
         // Quien gestiona los gastos de todos (un admin o Finanzas) tiene dos secciones más.
         + (esGestor() ? " " + t("Como te toca revisar, también tenés «Para aprobar» y «Resumen».","Since you review expenses, you also have “To approve” and “Summary”.","Como você revisa as despesas, também tem «Para aprovar» e «Resumo».","מאחר שאתם בודקים הוצאות, יש לכם גם «לאישור» ו«סיכום».") : ""),
       textoMas: true }] : []),
@@ -25733,9 +25795,14 @@ const gastosSinLeer = new Set();        // los que el lector no pudo leer: lo di
 let gastosLista = null;                 // «Revisar en lista»: { rid, filas: { id: { d, tocado, marcado, marcadoAMano, faltan, error } }, destino, guardando }
 let gastosListaAviso = "";              // lo que pasó al confirmar desde la lista, si la lista quedó vacía
 let gastosDestino = null;               // «¿De qué son estos comprobantes?», antes de subir: { vinculo }
+let gastosViaje = null;                 // «Sumar otro destino al viaje» (la ventana): { rid, elegidos: Set de actividades, guardando, error }
+let gastosViajeNombre = null;           // cambiar el nombre del viaje a mano: { rid, valor, guardando, error }
+let gastosVistaDestino = "aparte";      // «Por destino»: «aparte» (lo compartido en su línea) o «repartido» (en partes iguales entre los destinos)
+let viajeReturnFocus = null;
 let gastosSel = null;                   // lo elegido con las casillas (siempre a la vista desde el 18/11): { rid, ids: Set, borrando }; rid = la rendición, "sin" o "todas" (la lista agrupada)
 let gastosHist = { desde: "", hasta: "", estado: "", persona: "", abiertas: new Set() };   // la lista agrupada: los filtros y las rendiciones desplegadas
 const gastoOverlay = document.getElementById("gastoOverlay");
+const viajeOverlay = document.getElementById("viajeOverlay"), viajeBody = document.getElementById("viajeBody");
 const gastosArchivosInput = document.getElementById("gastosArchivos");
 const gastosFotoInput = document.getElementById("gastosFoto");
 const gastosMovArchivoInput = document.getElementById("gastosMovArchivo");
@@ -25997,7 +26064,7 @@ function sincronizarGastos(){
     gastosError = "";
     gastosConArchivos = conArchivos;
     if(!gastosDrive.cargado) cargarGastosDrive();
-    unsubGastos = store.gastos.subscribe(d => { gastosDatos = armarGastos(d); gastosError = ""; scheduleRender(); driveAlCambiar(); },
+    unsubGastos = store.gastos.subscribe(d => { gastosDatos = armarGastos(d); gastosError = ""; if(gastosViaje && !rendicionPorId(gastosViaje.rid)) cerrarViaje(true); scheduleRender(); driveAlCambiar(); },
       err => { console.error("Error leyendo los gastos:", err); gastosError = detalleDeError(err); scheduleRender(); }, conArchivos);
   } else if(!quiero && unsubGastos) cortarGastos();
 }
@@ -26009,7 +26076,9 @@ function cortarGastos(){
   gastosMov = null; gastosMovPara = null; gastosCambio = null; gastosPdf = null; gastosCuentaDe = ""; gastosImp = null; gastosAdmin = null; gastosActividad = ""; gastosOtraAbierta = false; gastosOcupado = false;
   lectorCola = []; lectorEstado = null; gastosLista = null; gastosListaAviso = ""; gastosDestino = null; gastosSel = null;
   gastosHist = { desde: "", hasta: "", estado: "", persona: "", abiertas: new Set() };
+  gastosViajeNombre = null; gastosVistaDestino = "aparte";
   if(gastoOverlay && !gastoOverlay.hidden) cerrarGasto(true);
+  if(viajeOverlay && !viajeOverlay.hidden) cerrarViaje(true);
 }
 const gxNum = v => v === null || v === undefined || v === "" ? null : Number(v);
 function armarGastos(d){
@@ -26023,6 +26092,7 @@ function armarGastos(d){
       .sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)) || tsToMillis(b.creadoEl) - tsToMillis(a.creadoEl)),
     cambios: (d.gastos_cambios || []).map(c => ({ ...c, autor: String(c.autor || "").toLowerCase(), entregadoMonto: gxNum(c.entregadoMonto), recibidoMonto: gxNum(c.recibidoMonto) }))
       .sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)) || tsToMillis(a.creadoEl) - tsToMillis(b.creadoEl)),
+    destinos: (d.gastos_destinos || []).map(x => ({ ...x, autor: String(x.autor || "").toLowerCase() })),
   };
 }
 const rendicionPorId = id => gastosDatos ? gastosDatos.rendiciones.find(r => r.id === id) || null : null;
@@ -26049,13 +26119,264 @@ function nombreDeMes(iso){
   try{ return new Date(String(iso).slice(0, 7) + "-01T00:00:00").toLocaleDateString(dateLocale(), { month:"long", year:"numeric" }); }
   catch(e){ return String(iso).slice(0, 7); }
 }
+// ---- Viajes con varios destinos (supabase/32-gastos-destinos.sql, 28/11/2026) ----
+// Un viaje que pasa por varios lugares (Guayaquil y Montañita) es UNA rendición para los gastos (una carpeta de Drive, un total) y sigue
+// siendo una actividad por lugar en la Agenda, cada una con su cierre. Cada gasto dice de qué destino es; si no dice nada, es de «Todo el
+// viaje» (el pasaje, lo que sirve para todos). Una rendición de un solo lugar no tiene destinos y se ve como siempre. Decidido con el usuario
+// mirando la maqueta (docs/rendicion-gastos/README.md, «Viajes con varios destinos»).
+const destinosDe = rid => gastosDatos && rid ? gastosDatos.destinos.filter(d => d.rendicionId === rid) : [];
+const esViaje = r => !!r && destinosDe(r.id).length >= 2;
+const textoTodoElViaje = () => t("Todo el viaje","The whole trip","Toda a viagem","כל הנסיעה");
+function nombreDeDestino(d){
+  const p = d.postId && getPostById(d.postId);
+  return (p && p.title) || d.titulo || t("Actividad borrada","Deleted activity","Atividade apagada","פעילות שנמחקה");
+}
+// Los lugares de un viaje por la fecha en que empieza cada actividad (el que empieza antes, primero) y, a igual fecha, en el orden en que
+// se sumaron: de ahí sale el nombre automático y el color de cada uno.
+function destinosOrdenados(rid){
+  const l = destinosDe(rid).map(d => {
+    const p = d.postId && getPostById(d.postId);
+    return { d, nombre: nombreDeDestino(d), desde: p ? String(p.startDate || p.date || "").slice(0, 10) : "", hasta: p ? String(p.endDate || p.startDate || p.date || "").slice(0, 10) : "" };
+  }).sort((a, b) => (a.desde || "9999").localeCompare(b.desde || "9999") || tsToMillis(a.d.creadoEl) - tsToMillis(b.d.creadoEl));
+  const cortos = sinPrefijoComun(l.map(x => x.nombre));
+  return l.map((x, i) => ({ ...x, nombre: cortos[i] }));
+}
+// «Visita a Guayaquil» y «Visita a Montañita» → «Guayaquil» y «Montañita»: se saca lo que todos los destinos empiezan igual, pero solo palabras
+// de relleno (el tipo de actividad y las preposiciones), así «Lima Norte» y «Lima Sur» no pierden «Lima». Siempre queda al menos una palabra.
+// (La pieza de Drive hace lo mismo con la misma lista: supabase/functions/_compartido/gastos_drive.mjs, `sinPrefijoComun`.)
+const PALABRAS_DE_RELLENO = new Set(["visita", "visitas", "viaje", "curso", "seminario", "congreso", "reunion", "encuentro", "jornada", "taller", "retiro",
+  "a", "al", "de", "del", "en", "la", "el", "los", "las", "con", "para", "visit", "trip", "to", "in", "of", "the", "course", "viagem", "em", "da", "do"]);
+function sinPrefijoComun(nombres){
+  const l = nombres.map(n => String(n || "").trim()), ps = l.map(n => n.split(/\s+/));
+  if(l.length < 2) return l;
+  const llano = w => w.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  let k = 0;
+  while(ps.every(p => p.length > k + 1 && llano(p[k]) === llano(ps[0][k])) && PALABRAS_DE_RELLENO.has(llano(ps[0][k]))) k++;
+  // Lo que queda de cada uno tiene que seguir diciendo algo: no solo relleno («a Quito» sí; «a» solo, no).
+  while(k > 0 && ps.some(p => p.slice(k).every(w => PALABRAS_DE_RELLENO.has(llano(w))))) k--;
+  return k ? ps.map(p => p.slice(k).join(" ")) : l;
+}
+// «A», «A y B», «A, B y C»: la «y» sigue el idioma de la pantalla (en Drive va siempre en español).
+function unirNombres(lista){
+  const l = lista.map(x => String(x || "").trim()).filter(Boolean);
+  if(l.length < 2) return l[0] || "";
+  const ultimo = l[l.length - 1], resto = l.slice(0, -1).join(", ");
+  return isRTL() ? `${resto} ו${ultimo}` : `${resto} ${t("y","and","e","ו")} ${ultimo}`;
+}
+// «16 al 22 de nov de 2026»: de cuándo a cuándo va el viaje (desde el primero que empieza hasta el último que termina).
+function rangoDeFechas(desde, hasta){
+  if(!desde) return "";
+  if(!hasta || hasta === desde) return fmtDate(desde);
+  return desde.slice(0, 7) === hasta.slice(0, 7) ? `${Number(desde.slice(8, 10))} ${t("al","to","a","עד")} ${fmtDate(hasta)}` : `${fmtDate(desde)} ${t("al","to","a","עד")} ${fmtDate(hasta)}`;
+}
+function rangoDelViaje(r){
+  const ds = destinosOrdenados(r.id).filter(x => x.desde);
+  return ds.length ? rangoDeFechas(ds[0].desde, ds.map(x => x.hasta || x.desde).sort().pop()) : "";
+}
+const fechaCortaDe = iso => { try{ return new Date(iso + "T12:00:00").toLocaleDateString(dateLocale(), { day: "numeric", month: "short" }); }catch(e){ return iso; } };
+const COLORES_DE_DESTINO = ["#1a9fb8", "#c27a12", "#7b5ea7", "#2a8a4a", "#c2477a", "#3b6fc9", "#8a6d3b", "#4a8f8f"];
+const COLOR_TODO_EL_VIAJE = "#6b7f84";
+const colorDeDestino = (rid, did) => { const i = destinosOrdenados(rid).findIndex(x => x.d.id === did); return i < 0 ? COLOR_TODO_EL_VIAJE : COLORES_DE_DESTINO[i % COLORES_DE_DESTINO.length]; };
+// La etiqueta de cada gasto de un viaje: de qué destino es.
+function chipDeDestino(g){
+  const r = g.rendicionId && rendicionPorId(g.rendicionId);
+  if(!esViaje(r)) return "";
+  const d = g.destinoId && destinosOrdenados(r.id).find(x => x.d.id === g.destinoId);
+  return `<span class="gx-dest" style="--d:${d ? colorDeDestino(r.id, d.d.id) : COLOR_TODO_EL_VIAJE}"><i aria-hidden="true"></i>${esc(d ? d.nombre : textoTodoElViaje())}</span>`;
+}
+// Cuánto fue a cada destino. Pura: recibe los destinos en orden ({ id, nombre }) y los gastos que cuentan (los que no son borrador) y
+// devuelve una fila por destino, lo de «Todo el viaje» (lo que no dice destino, o dice uno que ya no está) y el total, cada uno por
+// moneda. Con `repartido`, lo de «Todo el viaje» se divide en partes iguales entre los destinos (al centavo: lo que sobra va a los
+// primeros), así que el total no cambia. El porcentaje solo si todo está en una sola moneda.
+function desgloseDeViaje(destinos, gastos, repartido){
+  const ids = new Set(destinos.map(d => d.id));
+  const suma = lista => sumarPorMoneda(lista.map(rendidoDe));
+  const filas = destinos.map(d => { const l = gastos.filter(g => g.destinoId === d.id); return { id: d.id, nombre: d.nombre, propio: suma(l), tot: suma(l), n: l.length, compartido: {} }; });
+  const lc = gastos.filter(g => !g.destinoId || !ids.has(g.destinoId)), comun = suma(lc);
+  if(repartido && filas.length){
+    Object.keys(comun).forEach(m => {
+      const total = Math.round(comun[m] * 100), base = Math.trunc(total / filas.length);
+      let resto = total - base * filas.length;
+      filas.forEach(f => { const cent = base + (resto > 0 ? 1 : 0); if(resto > 0) resto--; f.compartido[m] = cent / 100; f.tot = { ...f.tot, [m]: redondo((f.tot[m] || 0) + cent / 100) }; });
+    });
+  }
+  const total = suma(gastos), monedas = Object.keys(total), unaSola = monedas.length === 1 ? monedas[0] : "";
+  const pct = x => unaSola && total[unaSola] ? Math.round((x[unaSola] || 0) / total[unaSola] * 1000) / 10 : null;
+  return { filas: filas.map(f => ({ ...f, pct: pct(f.tot) })), comun: repartido ? null : { tot: comun, n: lc.length, pct: pct(comun) }, total, unaSola };
+}
+const textoDeTotales = s => monedasEnOrden(s).map(m => fmtMonto(m, s[m])).join(" + ");
+const textoDePorcentaje = p => p === null || p === undefined ? "" : (Math.round(p * 10) / 10).toFixed(1) + " %";
+function renderPorDestino(r, gs){
+  const ds = destinosOrdenados(r.id);
+  if(ds.length < 2) return "";
+  const cuentan = gs.filter(g => g.estado !== "borrador");
+  if(!cuentan.length) return "";
+  const repartido = gastosVistaDestino === "repartido";
+  const D = desgloseDeViaje(ds.map(x => ({ id: x.d.id, nombre: x.nombre })), cuentan, repartido);
+  const color = id => colorDeDestino(r.id, id);
+  const nGastos = n => n === 1 ? t("1 gasto","1 expense","1 despesa","הוצאה אחת") : t("{n} gastos","{n} expenses","{n} despesas","{n} הוצאות",{ n });
+  const partes = [...D.filas.map(f => ({ color: color(f.id), pct: f.pct })), ...(D.comun && D.comun.n ? [{ color: COLOR_TODO_EL_VIAJE, pct: D.comun.pct }] : [])];
+  const barra = D.unaSola ? `<div class="gx-pd-barra" role="img" aria-label="${esc(t("Reparto del total entre los destinos","How the total splits between destinations","Como o total se divide entre os destinos","חלוקת הסכום בין היעדים"))}">${partes.filter(x => x.pct).map(x => `<div style="width:${x.pct}%;background:${x.color}">${x.pct >= 12 ? esc(textoDePorcentaje(x.pct)) : ""}</div>`).join("")}</div>` : "";
+  const fila = (col, nombre, tot, pct, nota) => `<div class="gx-pd-fila"><b><i style="background:${col}"></i>${esc(nombre)}</b>${totalesHtml(tot)}<span class="gx-pd-pct">${esc(textoDePorcentaje(pct))}</span>${nota ? `<small>${esc(nota)}</small>` : ""}</div>`;
+  const filas = D.filas.map(f => fila(color(f.id), f.nombre, f.tot, f.pct,
+    repartido && Object.keys(f.compartido).length ? t("Lo suyo ({a}) y su parte de lo compartido ({b})","Its own ({a}) and its share of what's shared ({b})","O próprio ({a}) e a parte do que é compartilhado ({b})","שלו ({a}) והחלק שלו במשותף ({b})",{ a: textoDeTotales(f.propio), b: textoDeTotales(f.compartido) }) : nGastos(f.n))).join("");
+  const comun = D.comun && D.comun.n ? fila(COLOR_TODO_EL_VIAJE, textoTodoElViaje(), D.comun.tot, D.comun.pct, t("Sirve para todos los destinos","Serves all destinations","Serve para todos os destinos","משרת את כל היעדים") + " · " + nGastos(D.comun.n)) : "";
+  const boton = (v, txt) => `<button type="button" class="gx-opc" data-action="gxv-vista" data-vista="${v}" aria-pressed="${repartido === (v === "repartido")}">${esc(txt)}</button>`;
+  return `<section class="gx-pordest" id="gxPorDestino" aria-labelledby="gxPdT">
+      <h3 id="gxPdT">${t("Por destino","By destination","Por destino","לפי יעד")}</h3>
+      ${barra}${filas}${comun}
+      <div class="gx-opciones gx-seg" role="group" aria-label="${esc(t("Cómo mostrar lo compartido","How to show what's shared","Como mostrar o que é compartilhado","איך להציג את המשותף"))}">${boton("aparte", t("Lo compartido aparte","Shared kept apart","O compartilhado à parte","המשותף בנפרד"))}${boton("repartido", t("Repartido en partes iguales","Split equally","Dividido em partes iguais","מחולק שווה בשווה"))}</div>
+    </section>`;
+}
+// Las actividades que se pueden sumar al viaje: las de la persona (un admin, también las del equipo) menos las que ya están en este viaje o en otro
+// viaje con varios destinos suyo. Las más cercanas en fecha, primero.
+function candidatosParaViaje(r){
+  const base = r.postId && getPostById(r.postId), yo = miCorreo();
+  const { mias, otras } = actividadesParaGastos(base && (base.startDate || base.date));
+  const ocupadas = new Set([r.postId, ...gastosDatos.destinos.filter(d => d.autor === yo || d.rendicionId === r.id).map(d => d.postId)].filter(Boolean));
+  return [...mias, ...otras].filter(p => !ocupadas.has(p.id));
+}
+const rendicionPropiaDe = (postId, salvo) => misRendiciones().find(x => x.postId === postId && x.id !== salvo) || null;
+// Por qué una actividad con rendición propia no se puede juntar (lo mismo que controla la base).
+function motivoNoSeJunta(own){
+  if(!own) return "";
+  if(!rendicionEditable(own)) return t("ya se mandó","already sent","já foi enviada","כבר נשלחה");
+  if(gastosDe(own.id).some(g => g.estado === "aprobado")) return t("tiene gastos aprobados","has approved expenses","tem despesas aprovadas","יש בה הוצאות מאושרות");
+  if(own.totalManual && Object.keys(own.totalManual).length) return t("tiene un total rápido","has a quick total","tem um total rápido","יש בה סכום מהיר");
+  return "";
+}
+// El bloque de arriba de la rendición: en un viaje de un solo lugar, un link chico; en uno de varios, sus destinos.
+function renderDestinos(r, editable){
+  const ds = destinosOrdenados(r.id);
+  if(ds.length < 2){
+    if(!editable || !r.postId || !gastosDatos || !candidatosParaViaje(r).length) return "";
+    return `<div class="gx-viaje-mas"><button type="button" class="gx-link gx-vmas-link" data-action="gxv-abrir" data-id="${esc(r.id)}">＋ ${t("Sumar otro destino al viaje","Add another destination to the trip","Somar outro destino à viagem","הוספת יעד נוסף לנסיעה")}</button></div>`;
+  }
+  const N = gastosViajeNombre && gastosViajeNombre.rid === r.id ? gastosViajeNombre : null;
+  const chips = ds.map(x => `<span class="gx-vdest"><i style="background:${colorDeDestino(r.id, x.d.id)}"></i>${esc(x.nombre)}${x.desde ? ` <small>${esc(x.hasta && x.hasta !== x.desde ? fechaCortaDe(x.desde) + " – " + fechaCortaDe(x.hasta) : fechaCortaDe(x.desde))}</small>` : ""}${editable && x.d.postId !== r.postId
+      ? `<button type="button" class="gx-vdest-x" data-action="gxv-sacar" data-id="${esc(r.id)}" data-did="${esc(x.d.id)}" aria-label="${esc(t("Sacar «{n}» del viaje","Remove “{n}” from the trip","Tirar «{n}» da viagem","הוצאת «{n}» מהנסיעה",{ n: x.nombre }))}">✕</button>` : ""}</span>`).join("");
+  const nombre = N ? `<div class="gx-vnombre-form"><label class="gx-campo"><span class="gx-et">${t("Nombre del viaje","Trip name","Nome da viagem","שם הנסיעה")}</span><input type="text" id="gxvNombre" maxlength="120" data-gxv-nombre value="${esc(N.valor)}" placeholder="${esc(unirNombres(ds.map(x => x.nombre)))}"></label>
+      ${N.error ? `<div class="form-error" role="alert">${esc(N.error)}</div>` : ""}
+      <div class="gx-acciones gx-acciones-chicas"><button type="button" class="btn-secondary" data-action="gxv-nombre-cerrar"${N.guardando ? " disabled" : ""}>${t("Cancelar","Cancel","Cancelar","ביטול")}</button>${r.nombre ? `<button type="button" class="btn-secondary" data-action="gxv-nombre-auto"${N.guardando ? " disabled" : ""}>${t("Volver al nombre automático","Back to the automatic name","Voltar ao nome automático","חזרה לשם האוטומטי")}</button>` : ""}<button type="button" class="btn-primary" data-action="gxv-nombre-guardar"${N.guardando ? " disabled" : ""}>${N.guardando ? t("Guardando…","Saving…","Salvando…","שומר…") : t("Guardar","Save","Salvar","שמירה")}</button></div></div>`
+    : editable ? `<button type="button" class="gx-link gx-vnombre-abrir" data-action="gxv-nombre-abrir" data-id="${esc(r.id)}">✏️ ${t("Cambiar el nombre del viaje","Change the trip's name","Mudar o nome da viagem","שינוי שם הנסיעה")}</button>` : "";
+  return `<section class="gx-viaje" aria-labelledby="gxViajeT">
+      <h3 id="gxViajeT">${t("Destinos del viaje","Trip destinations","Destinos da viagem","יעדי הנסיעה")}</h3>
+      <div class="gx-vdests">${chips}${editable && candidatosParaViaje(r).length ? `<button type="button" class="gx-vmas" data-action="gxv-abrir" data-id="${esc(r.id)}">＋ ${t("Sumar otro destino","Add a destination","Somar outro destino","הוספת יעד")}</button>` : ""}</div>
+      <span class="gx-vpista">${t("Para los gastos es un solo viaje. En la Agenda siguen siendo visitas separadas, cada una con su cierre.","For expenses it's a single trip. In the Agenda they stay separate visits, each with its own closing.","Para as despesas é uma só viagem. Na Agenda continuam sendo visitas separadas, cada uma com o seu fechamento.","להוצאות זו נסיעה אחת. ביומן הן נשארות ביקורים נפרדים, כל אחד עם הסיכום שלו.")}</span>
+      ${nombre}
+    </section>`;
+}
+// «Sumar otro destino al viaje»: la ventana para elegir la otra visita (o varias) y juntarlas.
+function abrirViaje(rid, desde){
+  const r = rendicionPorId(rid);
+  if(!r || !rendicionEditable(r) || r.autor !== miCorreo()) return;
+  gastosViaje = { rid, elegidos: new Set(), guardando: false, error: "" };
+  viajeReturnFocus = desde || document.activeElement;
+  renderViaje();
+  viajeOverlay.hidden = false;
+  enfocarComo(viajeOverlay.querySelector("input:not([disabled])") || viajeOverlay.querySelector(".close"), viajeReturnFocus);
+}
+function cerrarViaje(sinFoco){
+  viajeOverlay.hidden = true;
+  gastosViaje = null;
+  const rf = viajeReturnFocus; viajeReturnFocus = null;
+  if(sinFoco) return;
+  const x = (rf && rf.isConnected && rf) || document.querySelector('.gastos-view [data-action="gxv-abrir"]') || document.querySelector(".gastos-view .gx-volver");
+  if(x) enfocarComo(x, rf);
+}
+function renderViaje(){
+  const V = gastosViaje, r = V && rendicionPorId(V.rid);
+  if(!V || !r){ if(V) cerrarViaje(true); return; }
+  const cand = candidatosParaViaje(r);
+  const opts = cand.map(p => {
+    const own = rendicionPropiaDe(p.id, r.id), motivo = motivoNoSeJunta(own), n = own ? gastosDe(own.id).length : 0, on = V.elegidos.has(p.id) && !motivo;
+    const fecha = rangoDeFechas(String(p.startDate || p.date || "").slice(0, 10), String(p.endDate || "").slice(0, 10));
+    const sub = [fecha, motivo || (n ? (n === 1 ? t("1 gasto tuyo","1 expense of yours","1 despesa sua","הוצאה אחת שלכם") : t("{n} gastos tuyos","{n} expenses of yours","{n} despesas suas","{n} הוצאות שלכם",{ n })) : t("sin gastos tuyos","no expenses of yours","sem despesas suas","בלי הוצאות שלכם"))].filter(Boolean).join(" · ");
+    return `<label class="gx-vopt${on ? " on" : ""}${motivo ? " off" : ""}"><input type="checkbox" id="gxvSel_${esc(p.id)}" data-vsel="${esc(p.id)}"${on ? " checked" : ""}${motivo || V.guardando ? " disabled" : ""}><span><b>${esc(p.title || t("Sin título","Untitled","Sem título","ללא כותרת"))}</b><small>${esc(sub)}</small></span></label>`;
+  }).join("");
+  const mueven = [...V.elegidos].reduce((s, id) => { const own = rendicionPropiaDe(id, r.id); return s + (own ? gastosDe(own.id).length : 0); }, 0);
+  viajeBody.innerHTML = `<button type="button" class="close" data-action="gxv-cerrar" aria-label="${esc(t("Cerrar","Close","Fechar","סגירה"))}">✕</button>
+    <h2 id="viajeTitle" class="admin-h2 gx-vt">${t("Sumar otro destino al viaje","Add another destination to the trip","Somar outro destino à viagem","הוספת יעד נוסף לנסיעה")}</h2>
+    <p class="setting-sub">${t("Elegí la otra visita que fue parte del mismo viaje que «{n}». Se rinden juntas.","Pick the other visit that was part of the same trip as “{n}”. They're reported together.","Escolha a outra visita que fez parte da mesma viagem que «{n}». Elas são prestadas juntas.","בחרו את הביקור האחר שהיה חלק מאותה נסיעה כמו «{n}». הם מדווחים יחד.",{ n: esc(tituloRendicion(r)) })}</p>
+    <div class="gx-vopts">${opts || `<p class="gx-pista">${t("No hay otras actividades tuyas para sumar.","There are no other activities of yours to add.","Não há outras atividades suas para somar.","אין פעילויות נוספות שלכם להוספה.")}</p>`}</div>
+    <p class="gx-vnota">${esc(mueven ? t("Los gastos de esa visita pasan a este viaje, cada uno con su destino. En la Agenda sigue siendo una visita aparte, con su cierre. Lo que sirva para todos los destinos, como el pasaje, lo pasás después a «Todo el viaje».","That visit's expenses move into this trip, each with its destination. In the Agenda it stays a separate visit, with its own closing. What serves all destinations, like the flight, you move to “The whole trip” afterwards.","As despesas dessa visita passam para esta viagem, cada uma com o seu destino. Na Agenda continua sendo uma visita à parte, com o seu fechamento. O que serve para todos os destinos, como a passagem, você passa depois para «Toda a viagem».","ההוצאות של הביקור עוברות לנסיעה הזו, כל אחת עם היעד שלה. ביומן הוא נשאר ביקור נפרד, עם הסיכום שלו. מה שמשרת את כל היעדים, כמו הטיסה, מעבירים אחר כך אל «כל הנסיעה».")
+        : t("En la Agenda sigue siendo una visita aparte, con su cierre y su información. Los gastos que cargues después, los asignás a cada destino.","In the Agenda it stays a separate visit, with its own closing and information. The expenses you add later, you assign to each destination.","Na Agenda continua sendo uma visita à parte, com o seu fechamento e as suas informações. As despesas que você lançar depois, você atribui a cada destino.","ביומן הוא נשאר ביקור נפרד, עם הסיכום והמידע שלו. ההוצאות שתוסיפו אחר כך, תשייכו לכל יעד."))}</p>
+    ${V.error ? `<div class="form-error" role="alert">${esc(V.error)}</div>` : ""}
+    <div class="gx-acciones gx-acciones-chicas"><button type="button" class="btn-secondary" data-action="gxv-cerrar"${V.guardando ? " disabled" : ""}>${t("Cancelar","Cancel","Cancelar","ביטול")}</button><button type="button" class="btn-primary" data-action="gxv-sumar"${V.elegidos.size && !V.guardando ? "" : " disabled"}>${V.guardando ? t("Uniendo…","Joining…","Unindo…","מאחד…") : t("Unir los destinos","Join the destinations","Unir os destinos","לאחד את היעדים")}</button></div>`;
+}
+function elegirParaViaje(post, si){
+  const V = gastosViaje;
+  if(!V || V.guardando) return;
+  if(si) V.elegidos.add(post); else V.elegidos.delete(post);
+  renderViaje();
+  const x = document.getElementById("gxvSel_" + post); if(x) x.focus();
+}
+async function sumarAlViaje(){
+  const V = gastosViaje;
+  if(!V || V.guardando || !V.elegidos.size) return;
+  V.guardando = true; V.error = ""; renderViaje();
+  try{
+    for(const post of [...V.elegidos]){ await store.gastos.sumarDestino(V.rid, post); V.elegidos.delete(post); }
+    if(gastosViaje === V) cerrarViaje();
+  }catch(err){
+    console.error("No se pudo unir el destino:", err);
+    if(gastosViaje !== V) return;
+    V.guardando = false; V.error = t("No se pudo unir: {m}","Couldn't join: {m}","Não foi possível unir: {m}","לא ניתן היה לאחד: {m}",{ m: detalleDeError(err) });
+    renderViaje();
+  }
+}
+async function sacarDelViaje(rid, did){
+  const r = rendicionPorId(rid), d = destinosDe(rid).find(x => x.id === did);
+  if(!r || !d || !rendicionEditable(r)) return;
+  const nombre = (destinosOrdenados(rid).find(x => x.d.id === did) || { nombre: nombreDeDestino(d) }).nombre, hay = gastosDe(rid).filter(g => g.destinoId === did).length;
+  if(hay){
+    appAlert(t("Todavía hay {n} gasto(s) de «{d}». Pasalos antes a otro destino o a «Todo el viaje».","There are still {n} expense(s) for “{d}”. Move them to another destination or to “The whole trip” first.","Ainda há {n} despesa(s) de «{d}». Passe-as antes para outro destino ou para «Toda a viagem».","עדיין יש {n} הוצאות של «{d}». העבירו אותן קודם ליעד אחר או אל «כל הנסיעה».",{ n: hay, d: nombre }));
+    return;
+  }
+  if(!await appConfirm(t("¿Sacar «{d}» del viaje? Esa visita queda sin rendición: la abrís de nuevo cuando haga falta.","Remove “{d}” from the trip? That visit is left without a report: you open it again when needed.","Tirar «{d}» da viagem? Essa visita fica sem prestação: você a abre de novo quando precisar.","להוציא את «{d}» מהנסיעה? הביקור הזה נשאר בלי דוח: פותחים אותו מחדש כשצריך.",{ d: nombre }), { okLabel: t("Sacar","Remove","Tirar","הוצאה") })) return;
+  try{ await store.gastos.sacarDestino(rid, did); }
+  catch(err){
+    console.error("No se pudo sacar el destino:", err);
+    appAlert(t("No se pudo sacar: {m}","Couldn't remove it: {m}","Não foi possível tirar: {m}","לא ניתן היה להוציא: {m}",{ m: detalleDeError(err) }));
+  }
+}
+async function guardarNombreDelViaje(auto){
+  const N = gastosViajeNombre;
+  if(!N || N.guardando) return;
+  N.guardando = true; N.error = ""; render();
+  try{
+    await store.gastos.nombrarViaje(N.rid, auto ? "" : String(N.valor || "").trim());
+    if(gastosViajeNombre === N) gastosViajeNombre = null;
+  }catch(err){
+    console.error("No se pudo guardar el nombre del viaje:", err);
+    if(gastosViajeNombre !== N) return;
+    N.guardando = false; N.error = t("No se pudo guardar el nombre: {m}","Couldn't save the name: {m}","Não foi possível salvar o nome: {m}","לא ניתן היה לשמור את השם: {m}",{ m: detalleDeError(err) });
+  }
+  render();
+}
+const VIAJE_ACCIONES = {
+  "gxv-abrir": async el => abrirViaje(el.dataset.id, el),
+  "gxv-cerrar": async () => cerrarViaje(),
+  "gxv-sumar": async () => sumarAlViaje(),
+  "gxv-sacar": async el => sacarDelViaje(el.dataset.id, el.dataset.did),
+  "gxv-vista": async el => { gastosVistaDestino = el.dataset.vista === "repartido" ? "repartido" : "aparte"; render(); const x = document.querySelector(`#gxPorDestino [data-vista="${gastosVistaDestino}"]`); if(x) x.focus(); },
+  "gxv-nombre-abrir": async el => { const r = rendicionPorId(el.dataset.id); if(!r) return; gastosViajeNombre = { rid: r.id, valor: r.nombre || "", guardando: false, error: "" }; render(); const x = document.getElementById("gxvNombre"); if(x) x.focus(); },
+  "gxv-nombre-cerrar": async () => { gastosViajeNombre = null; render(); },
+  "gxv-nombre-guardar": async () => guardarNombreDelViaje(false),
+  "gxv-nombre-auto": async () => guardarNombreDelViaje(true),
+  "gasto-destino": async el => { const e = gastoEdit; if(!e || e.guardando) return; e.d.destinoId = el.dataset.destino || ""; e.cambiado = true; renderGasto(); const x = document.querySelector(`#gastoBody [data-destino="${CSS.escape(el.dataset.destino || "")}"]`); if(x) x.focus(); },
+};
 function tituloRendicion(r){
   if(!r) return "";
   if(r.rutinaMes) return t("Rutina de {m}","Routine for {m}","Rotina de {m}","שגרה של {m}",{ m: nombreDeMes(r.rutinaMes) });
+  if(r.nombre) return r.nombre;
+  const ds = destinosOrdenados(r.id);
+  if(ds.length >= 2) return unirNombres(ds.map(x => x.nombre));
   const p = r.postId && getPostById(r.postId);
   return (p && p.title) || r.titulo || t("Actividad borrada","Deleted activity","Atividade apagada","פעילות שנמחקה");
 }
 function fechaDeRendicion(r){
+  if(esViaje(r)){ const f = rangoDelViaje(r); if(f) return f; }
   const p = r && r.postId && getPostById(r.postId);
   return p ? fmtDate(p.startDate || p.date) : "";
 }
@@ -26644,7 +26965,7 @@ function actividadesParaGastos(cerca){
 // «Rendición de gastos» en el ⋯ de una actividad (19/11): la ve quien ya tiene su rendición o quien la puede hacer
 // (participó, o es admin), en las actividades que no son Rutina ni están canceladas. Lleva a su rendición o, si
 // todavía no hay, a subir comprobantes con esa actividad ya elegida (sin crear una rendición vacía).
-const miRendicionDeActividad = id => misRendiciones().find(r => r.postId === id) || null;
+const miRendicionDeActividad = id => rendicionDeVinculo("post:" + id);
 function puedeRendirActividad(p){
   if(!p || !gastosVisible() || !gastosDatos || p.activityType === "rutina") return false;
   if(miRendicionDeActividad(p.id)) return true;
@@ -26682,7 +27003,13 @@ function vinculoDe(g){
 function rendicionDeVinculo(v){
   if(!v) return null;
   if(v.startsWith("ren:")) return rendicionPorId(v.slice(4));
-  return misRendiciones().find(r => v.startsWith("post:") ? r.postId === v.slice(5) : String(r.rutinaMes || "").slice(0, 7) === v.slice(4)) || null;
+  if(v.startsWith("post:")){
+    const post = v.slice(5);
+    // Una actividad que es destino de un viaje (32-gastos-destinos.sql) no tiene rendición propia: es la del viaje.
+    const d = !misRendiciones().some(r => r.postId === post) && gastosDatos && gastosDatos.destinos.find(x => x.postId === post && x.autor === miCorreo());
+    return misRendiciones().find(r => r.postId === post) || (d ? rendicionPorId(d.rendicionId) : null);
+  }
+  return misRendiciones().find(r => String(r.rutinaMes || "").slice(0, 7) === v.slice(4)) || null;
 }
 // La rendición de ese vínculo: la que ya existe, o se abre (la base la crea
 // y controla que la persona haya participado).
@@ -26722,7 +27049,10 @@ function opcionesDeVinculo(g, actual){
   const { mias, otras } = actividadesParaGastos(g.fecha);
   if(actual.startsWith("post:") && ![...mias, ...otras].some(p => "post:" + p.id === actual)){ const p = getPostById(actual.slice(5)); if(p) (participoEn(p, miCorreo()) ? mias : otras).unshift(p); }
   const huerfana = actual.startsWith("ren:") ? rendicionPorId(actual.slice(4)) : null;
-  const opAct = p => op("post:" + p.id, `${p.title || t("Sin título","Untitled","Sem título","ללא כותרת")} · ${fmtDate(p.startDate || p.date)}`);
+  // Un viaje con varios destinos es UNA opción (con el nombre del viaje, en el lugar de su primera actividad): sus otros destinos no se ofrecen aparte.
+  const enViaje = new Map();
+  misRendiciones().filter(esViaje).forEach(rv => destinosDe(rv.id).forEach(d => { if(d.postId) enViaje.set(d.postId, rv); }));
+  const opAct = p => { const rv = enViaje.get(p.id); return rv && rv.postId !== p.id ? "" : op("post:" + p.id, `${rv ? tituloRendicion(rv) : p.title || t("Sin título","Untitled","Sem título","ללא כותרת")} · ${fmtDate(p.startDate || p.date)}`); };
   return `<option value=""${!actual ? " selected" : ""}>${esc(t("Sin vincular (la asigno después)","Not linked yet (I'll assign it later)","Sem vínculo (atribuo depois)","לא משויך (אשייך אחר כך)"))}</option>
     <optgroup label="${esc(t("La rutina del mes","The month's routine","A rotina do mês","השגרה של החודש"))}">${[...meses].sort().reverse().map(m => op("mes:" + m, t("Rutina de {m}","Routine for {m}","Rotina de {m}","שגרה של {m}",{ m: nombreDeMes(m) }))).join("")}</optgroup>
     ${mias.length || huerfana ? `<optgroup label="${esc(t("Mis actividades","My activities","Minhas atividades","הפעילויות שלי"))}">${huerfana ? op(actual, tituloRendicion(huerfana)) : ""}${mias.map(opAct).join("")}</optgroup>` : ""}
@@ -27446,8 +27776,8 @@ function tipoDeConcepto(concepto){
 }
 // El país de la actividad del gasto: dice qué moneda es un «$» solo.
 function paisDeGasto(g){
-  const r = g && g.rendicionId && rendicionPorId(g.rendicionId);
-  return paisDePosteo(r && r.postId);
+  const r = g && g.rendicionId && rendicionPorId(g.rendicionId), d = g && g.destinoId && destinosDe(g.rendicionId).find(x => x.id === g.destinoId);
+  return (d && paisDePosteo(d.postId)) || paisDePosteo(r && r.postId);
 }
 function paisDePosteo(id){
   const p = id && getPostById(id);
@@ -27864,13 +28194,19 @@ function gastosTextos(key){
 // Lo propio, solo lo confirmado (un borrador puede venir mal leído), con el monto que se rinde y cada moneda aparte:
 // nunca se convierte ni se suma una con otra. Todo sale de gastosDatos, que ya trae solo lo de la persona.
 function misGastosContados(varios){
-  const rs = new Map(gastosDatos.rendiciones.map(r => [r.id, r])), yo = miCorreo(), out = [];
+  const rs = new Map(gastosDatos.rendiciones.map(r => [r.id, r])), ds = new Map(gastosDatos.destinos.map(d => [d.id, d])), yo = miCorreo(), out = [];
   gastosDatos.gastos.forEach(g => {
     if((!varios && g.autor !== yo) || g.estado === "borrador" || !g.rendicionId || !/^\d{4}-\d{2}-\d{2}/.test(g.fecha || "")) return;
-    const r = rs.get(g.rendicionId), x = rendidoDe(g);
-    if(r && x && x.monto != null && !isNaN(x.monto)) out.push({ g, r, moneda: x.moneda, monto: Number(x.monto), anio: String(g.fecha).slice(0, 4) });
+    const r = rs.get(g.rendicionId), x = rendidoDe(g), d = g.destinoId && ds.get(g.destinoId);
+    // Un gasto de un destino de un viaje cuenta en la actividad de ESE destino (su ciudad, su país, sus días); el de «Todo el viaje», en la de la rendición.
+    if(r && x && x.monto != null && !isNaN(x.monto)) out.push({ g, r: d && d.postId ? { ...r, postId: d.postId } : r, moneda: x.moneda, monto: Number(x.monto), anio: String(g.fecha).slice(0, 4) });
   });
   return out;
+}
+// Los días de una rendición: los de su actividad o, en un viaje con varios destinos, los de todos sus destinos.
+function diasDeRendicion(r){
+  if(esViaje(r)) return destinosDe(r.id).reduce((a, d) => a + diasDeActividad(d.postId && getPostById(d.postId)), 0);
+  return diasDeActividad(r.postId && getPostById(r.postId));
 }
 function estadisticasMias(est = gastosEst, varios = false){
   const todos = misGastosContados(varios), hoy = todayISO().slice(0, 4);
@@ -27900,22 +28236,22 @@ function renderGastosEstadisticas(){
   if(!sel.length) return `${chipsAnio}<p class="setting-sub gx-nada">${t("Todavía no hay gastos confirmados en {a}. Cuando confirmes comprobantes en «Por rendir», acá vas a ver en qué se fue la plata, mes a mes y por actividad.","There are no confirmed expenses in {a} yet. Once you confirm receipts in “To report”, you'll see here where the money went, month by month and by activity.","Ainda não há despesas confirmadas em {a}. Quando você confirmar comprovantes em «A prestar», aqui vai ver para onde foi o dinheiro, mês a mês e por atividade.","עדיין אין הוצאות מאושרות ב-{a}. אחרי שתאשרו קבלות ב״לדיווח״ תראו כאן לאן הלך הכסף, חודש אחר חודש ולפי פעילות.",{ a: anio })}</p>`;
   const total = sumaDe(sel);
   const vs = comparadoConAnterior(E, total);
-  const rendiciones = [...new Set(sel.map(x => x.r.id))].map(id => sel.find(x => x.r.id === id).r);
-  const actividades = rendiciones.filter(r => r.postId), dias = actividades.reduce((a, r) => a + diasDeActividad(getPostById(r.postId)), 0);
+  const rendiciones = [...new Set(sel.map(x => x.r.id))].map(id => rendicionPorId(id) || sel.find(x => x.r.id === id).r);
+  const actividades = rendiciones.filter(r => r.postId), dias = actividades.reduce((a, r) => a + diasDeRendicion(r), 0);
   const cuenta = (cuentaDe(yo) || {})[moneda], saldo = cuenta ? cuenta.saldo : 0;
   const saldoTxt = saldo > 0 ? t("la organización te debe","the organization owes you","a organização te deve","הארגון חייב לך") : saldo < 0 ? t("le debés a la organización","you owe the organization","você deve à organização","את/ה חייב/ת לארגון") : t("estás al día","you're all square","você está em dia","אתם מאוזנים");
   const revision = sumaDe(sel.filter(x => x.r.estado === "enviada" || x.r.estado === "observada"));
   const tile = gxeTile;
   const tiles = `<div class="gxe-tiles">
     ${tile(t("Gastado","Spent","Gasto","הוצאות"), montoHtml(moneda, total), vs)}
-    ${tile(t("Actividades","Activities","Atividades","פעילויות"), actividades.length, dias ? (dias === 1 ? t("1 día","1 day","1 dia","יום אחד") : t("{n} días","{n} days","{n} dias","{n} ימים",{ n: dias })) : "")}
+    ${tile(t("Actividades","Activities","Atividades","פעילויות"), actividades.reduce((n, r) => n + (esViaje(r) ? destinosDe(r.id).length : 1), 0), dias ? (dias === 1 ? t("1 día","1 day","1 dia","יום אחד") : t("{n} días","{n} days","{n} dias","{n} ימים",{ n: dias })) : "")}
     ${tile(t("En revisión","In review","Em revisão","בבדיקה"), montoHtml(moneda, revision), t("mandado, todavía sin aprobar","sent, not approved yet","enviado, ainda sem aprovar","נשלח, עדיין לא אושר"))}
     ${tile(t("Tu saldo","Your balance","Seu saldo","היתרה שלך"), montoHtml(moneda, Math.abs(saldo)), `<span>${esc(saldoTxt)}</span><button type="button" class="gx-link" data-action="gastos-seccion" data-key="cuenta">${t("Ver mi cuenta","See my balance","Ver minha conta","לחשבון שלי")}</button>`)}
   </div>`;
   const meses = htmlMeses(sel, anio, moneda);
   const lista = rendiciones.sort((a, b) => claveDeRendicion(b).localeCompare(claveDeRendicion(a))).map(r => {
     const mias = sel.filter(x => x.r.id === r.id).sort((a, b) => a.g.fecha.localeCompare(b.g.fecha)), sumR = sumaDe(mias), abierta = gastosEst.abiertas.has(r.id);
-    const d = r.postId ? diasDeActividad(getPostById(r.postId)) : 0, fecha = fechaDeRendicion(r);
+    const d = r.postId ? diasDeRendicion(r) : 0, fecha = fechaDeRendicion(r);
     const detalle = [fecha ? esc(fecha) : "", esc(mias.length === 1 ? t("1 gasto","1 expense","1 despesa","הוצאה אחת") : t("{n} gastos","{n} expenses","{n} despesas","{n} הוצאות",{ n: mias.length })),
       d > 0 ? esc(t("{m} por día","{m} per day","{m} por dia","{m} ליום",{ m: fmtMonto(moneda, redondo(sumR / d)) })) : ""].filter(Boolean).join(" · ");
     const cuerpo = abierta ? `<div class="gx-g-cuerpo">${barrasPorTipo(mias)}
@@ -28428,6 +28764,7 @@ function renderFilaGasto(g, sel){
           g.pago === "organizacion" ? esc(t("pagó: Organización","paid by: Organization","pagou: Organização","שילם/ה: הארגון"))
             : g.pago === "otro" ? esc(t("pagó: {n}","paid by: {n}","pagou: {n}","שילם/ה: {n}",{ n: g.pagoQuien ? nombreQuePago(g.pagoQuien) : t("otra persona","someone else","outra pessoa","מישהו/י אחר/ת") })) : ""].filter(Boolean).join(" · ")}</small>
         ${g.estado === "borrador" && gastosSinLeer.has(g.id) ? `<small class="gx-sin-leer">${t("No se pudo leer: completalo a mano.","Couldn't be read: fill it in by hand.","Não foi possível ler: complete à mão.","לא ניתן היה לקרוא: מלאו ידנית.")}</small>` : ""}
+        ${chipDeDestino(g)}
       </span>
       <span class="gx-f-der">
         <b>${g.monto != null ? montoHtml(g.moneda, g.monto) : r ? montoHtml(r.moneda, r.monto) : esc(t("Sin monto","No amount","Sem valor","ללא סכום"))}</b>
@@ -28587,13 +28924,15 @@ async function bajarExcelDeGastos(gs){
   const filas = [[t("Persona","Person","Pessoa","אדם"), t("Rendición","Report","Prestação","דוח"), t("Fecha","Date","Data","תאריך"), t("Concepto","Description","Conceito","תיאור"),
     t("Tipo","Type","Tipo","סוג"), t("Moneda","Currency","Moeda","מטבע"), t("Monto","Amount","Valor","סכום"), t("Rendido en","Reported in","Prestado em","מטבע הדיווח"), t("Monto rendido","Reported amount","Valor prestado","הסכום שדווח"),
     t("Forma de pago","Payment method","Forma de pagamento","אמצעי תשלום"), t("Tarjeta","Card","Cartão","כרטיס"), t("Quién pagó","Who paid","Quem pagou","מי שילם"), t("Factura","Invoice","Nota fiscal","חשבונית"),
-    t("Estado","Status","Situação","מצב"), t("Observaciones","Notes","Observações","הערות"), t("Comprobante","Receipt","Comprovante","קבלה")]];
+    t("Estado","Status","Situação","מצב"), t("Observaciones","Notes","Observações","הערות"), t("Comprobante","Receipt","Comprovante","קבלה"), t("Destino","Destination","Destino","יעד")]];
   gs.forEach(g => {
     const r = g.rendicionId && rendicionPorId(g.rendicionId);
     filas.push([nombreDePersona(g.autor), r ? tituloRendicion(r) : t("Sin vincular","Not linked","Sem vínculo","לא משויכות"), g.fecha ? g.fecha.split("-").reverse().join("/") : "",
       g.concepto || "", nombreTipoGasto(g.tipo), g.monto != null ? g.moneda || "" : "", g.monto != null ? Number(g.monto) : "",
       g.rendidoMonto != null ? g.rendidoMoneda || "" : "", g.rendidoMonto != null ? Number(g.rendidoMonto) : "", forma(g.formaPago), g.tarjeta || "", quien(g),
-      g.factura === false ? t("No","No","Não","לא") : t("Sí","Yes","Sim","כן"), estadoDeGasto(g.estado)[0], String(g.observaciones || "").trim(), g.archivoNombre || ""]);
+      g.factura === false ? t("No","No","Não","לא") : t("Sí","Yes","Sim","כן"), estadoDeGasto(g.estado)[0], String(g.observaciones || "").trim(), g.archivoNombre || "",
+      // De qué destino es, en un viaje con varios (vacío en uno de un solo lugar).
+      esViaje(r) ? (destinosOrdenados(r.id).find(x => x.d.id === g.destinoId) || { nombre: textoTodoElViaje() }).nombre : ""]);
   });
   const nombre = "gastos-" + todayISO();
   try{
@@ -28935,7 +29274,9 @@ function renderRendicionAbierta(comoAdmin, desdeAprobar = comoAdmin){
   const faltan = gs.filter(g => g.estado === "borrador").length;
   const detalle = totalDelDetalle(r.id);
   const p = r.postId && getPostById(r.postId);
-  const sub = [!mia ? esc(nombreDePersona(r.autor)) : "", p ? esc(fmtDate(p.startDate || p.date)) : ""].filter(Boolean).join(" · ");
+  const viaje = esViaje(r);
+  const sub = [!mia ? esc(nombreDePersona(r.autor)) : "", viaje ? esc(fechaDeRendicion(r)) : p ? esc(fmtDate(p.startDate || p.date)) : "",
+    viaje ? esc(t("{n} destinos","{n} destinations","{n} destinos","{n} יעדים",{ n: destinosDe(r.id).length })) : ""].filter(Boolean).join(" · ");
   return `${volver}
     <div class="gx-cab">
       <span class="gx-t-ico" aria-hidden="true">${iconoDeRendicion(r)}</span>
@@ -28944,12 +29285,14 @@ function renderRendicionAbierta(comoAdmin, desdeAprobar = comoAdmin){
         ${sub ? `<p class="setting-sub">${sub}</p>` : ""}
       </div>
     </div>
+    ${enLista ? "" : renderDestinos(r, editable)}
     ${renderCamino(r, gs)}
     ${enLista ? "" : barraDeRendicion(r, gs, comoAdmin)}
     ${mia && editable ? renderSubida() + renderAvisoDeLista() : ""}
     ${enLista ? renderListaDeGastos(r.id)
       : gs.length ? filasDeRendicion(r, gs, editable) + (r.estado !== "aprobada" && gs.every(g => g.estado === "aprobado") ? "" : renderBarraDeSeleccion(r.id)) : ""}
     ${!enLista && Object.keys(detalle).length ? `<div class="gx-total"><span>${t("Total confirmado","Confirmed total","Total confirmado","סך המאושר")}${faltan ? ` <small>${esc(faltan === 1 ? t("(no suma el que falta)","(not counting the one left)","(sem somar a que falta)","(בלי זו שחסרה)") : t("(no suma los {n} que faltan)","(not counting the {n} left)","(sem somar as {n} que faltam)","(בלי {n} שחסרות)",{ n: faltan }))}</small>` : ""}</span><b>${totalesHtml(detalle)}</b></div>` : ""}
+    ${enLista ? "" : renderPorDestino(r, gs)}
     ${enLista ? "" : renderCambios(r, editable) + renderTotalRapido(r, editable, detalle)}
     ${((editable && !gs.some(g => g.estado === "aprobado")) || isFixedAdmin()) && !enLista ? `<div class="gx-borrar-ren"><button type="button" class="gx-link gx-lquitar" data-action="gastos-rendicion-borrar" data-id="${esc(r.id)}">🗑️ ${t("Borrar esta rendición","Delete this report","Apagar esta prestação","מחיקת הדוח הזה")}${gs.length ? " " + esc(gs.length === 1 ? t("(con su gasto)","(with its expense)","(com a despesa)","(עם ההוצאה)") : t("(con sus {n} gastos)","(with its {n} expenses)","(com as {n} despesas)","(עם {n} ההוצאות)",{ n: gs.length })) : ""}</button></div>` : ""}`;
 }
@@ -29521,6 +29864,13 @@ function hojasDePlanilla(r, gs, cs){
     filas: cs.map(c => ({ c: [fechaCorta(c.fecha), montoDePlanilla(c.entregadoMoneda, c.entregadoMonto), montoDePlanilla(c.recibidoMoneda, c.recibidoMonto), tasaDePlanilla(c),
       [traducido(String(c.observaciones || "").trim()), c.archivo ? t("Comprobante en el anexo","Receipt in the annex","Comprovante no anexo","הקבלה בנספח") : ""].filter(Boolean).join("\n")] })) });
   A.ladoALado(bloques);
+  // Un viaje con varios destinos: cuánto fue a cada uno. Va aparte y debajo (la planilla del usuario no lo tiene, y la hoja junta como mucho dos bloques).
+  if(esViaje(r)){
+    const D = desgloseDeViaje(destinosOrdenados(r.id).map(x => ({ id: x.d.id, nombre: x.nombre })), gs.filter(g => g.estado !== "borrador"), false);
+    A.ladoALado([{ titulo: t("Por destino","By destination","Por destino","לפי יעד"), w: 0.34,
+      cols: [{ t: t("Destino","Destination","Destino","יעד"), w: 3 }, { t: t("Ítems","Items","Itens","פריטים"), w: 1.1, al: "centro" }, { t: t("Monto","Amount","Valor","סכום"), w: 2.4, al: "fin" }],
+      filas: [...D.filas.map(f => ({ c: [f.nombre, String(f.n), totalesDePlanilla(f.tot)] })), ...(D.comun && D.comun.n ? [{ c: [textoTodoElViaje(), String(D.comun.n), totalesDePlanilla(D.comun.tot)] }] : [])] }]);
+  }
   return A.hojas;
 }
 // Una hoja que avisa (un comprobante que no se pudo sumar): con su sello, como las demás.
@@ -30029,7 +30379,7 @@ function abrirGasto(id, desde){
   gastoEdit = { id, guardando: false, error: "", faltan: [], comentario: "", observacion: "",
     d: { fecha: g.fecha || "", concepto: g.concepto || "", tipo: g.tipo || "", moneda: g.moneda || "USD", monto: g.monto ?? "",
       rendidoMoneda: g.rendidoMoneda || "USD", rendidoMonto: g.rendidoMonto ?? "", pago: g.pago || "persona", pagoQuien: g.pagoQuien || "", formaPago: g.formaPago || "",
-      tarjeta: g.tarjeta || "", factura: g.factura !== false, observaciones: g.observaciones || "", vinculo: vinculoDe(g) } };
+      tarjeta: g.tarjeta || "", factura: g.factura !== false, observaciones: g.observaciones || "", vinculo: vinculoDe(g), destinoId: g.destinoId || "" } };
   gastoReturnFocus = desde || document.activeElement;
   renderGasto();
   gastoOverlay.hidden = false;
@@ -30097,6 +30447,7 @@ function resumenDeGasto(g){
     <dl class="gx-res">
       ${fila(t("Fecha","Date","Data","תאריך"), g.fecha ? esc(fmtDate(g.fecha)) : nada)}
       ${fila(t("Va en","Goes in","Vai em","שייך ל"), r ? esc(tituloRendicion(r)) : esc(t("Sin vincular","Not linked","Sem vínculo","לא משויך")))}
+      ${esViaje(r) ? fila(t("Destino","Destination","Destino","יעד"), esc((destinosOrdenados(r.id).find(x => x.d.id === g.destinoId) || { nombre: textoTodoElViaje() }).nombre)) : ""}
       ${fila(t("Tipo","Type","Tipo","סוג"), g.tipo ? esc(nombreTipoGasto(g.tipo)) : nada)}
       ${fila(t("Forma de pago","Payment method","Forma de pagamento","אמצעי תשלום"), forma ? esc(forma) : nada)}
       ${fila(t("¿Quién pagó?","Who paid?","Quem pagou?","מי שילם?"), esc(quien), esc(cuenta))}
@@ -30181,6 +30532,18 @@ function renderGasto(){
   // el 16/11: «mostrar de otra forma»). Con muchos tipos (los suma un admin), el tipo vuelve a ser una lista.
   const opciones = (accion, dato, lista, actual) => lista.map(([v, txt, id]) => `<button type="button" class="gx-opc" data-action="${accion}" data-${dato}="${esc(v)}"${id ? ` id="${id}"` : ""}
       aria-pressed="${v === actual}">${esc(txt)}</button>`).join("");
+  // «¿De qué destino?»: solo si la rendición donde va el gasto es un viaje con varios destinos (en uno de un solo lugar no aparece).
+  const destinoCampo = (() => {
+    const rr = editable && rendicionDeVinculo(d.vinculo), ds = rr ? destinosOrdenados(rr.id) : [];
+    if(ds.length < 2) return "";
+    const actual = ds.some(x => x.d.id === d.destinoId) ? d.destinoId : "";
+    const lista = [["", textoTodoElViaje()], ...ds.map(x => [x.d.id, x.nombre])];
+    const botones = ds.length <= 3 && lista.map(x => x[1]).join("").length <= 48;
+    return `<div class="gx-campo"><span class="gx-et" id="gxDestEt">${t("¿De qué destino?","Which destination?","De qual destino?","מאיזה יעד?")}</span>
+      <div class="gx-fila-opc">${botones ? `<div class="gx-opciones gx-seg" id="gxDestinoDe" role="group" aria-labelledby="gxDestEt">${opciones("gasto-destino", "destino", lista, actual)}</div>`
+        : `<select id="gxDestinoDe" class="gx-elige" data-gcampo="destinoId" aria-labelledby="gxDestEt">${lista.map(([v, n]) => `<option value="${esc(v)}"${v === actual ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>`}
+        <small class="gx-pista">${t("Si es del viaje entero, dejá «Todo el viaje».","If it's for the whole trip, leave “The whole trip”.","Se é da viagem toda, deixe «Toda a viagem».","אם זה של כל הנסיעה, השאירו «כל הנסיעה».")}</small></div></div>`;
+  })();
   const tipoCampo = tipos.length <= 12
     ? `<div class="gx-campo gx-ancho"><span class="gx-et" id="gxTipoEt">${t("Tipo","Type","Tipo","סוג")}</span>
         <div class="gx-opciones" id="gxTipo" role="group" tabindex="-1" aria-labelledby="gxTipoEt"${mal("tipo")}${marca("tipo")}>${opciones("gasto-tipo", "tipo", tipos.map(x => [x.key, x.label]), d.tipo)}</div></div>`
@@ -30210,6 +30573,7 @@ function renderGasto(){
           </div>
           ${campo(t("Fecha","Date","Data","תאריך"), `<input type="date" id="gxFecha" data-gcampo="fecha" value="${esc(d.fecha)}"${mal("fecha")}${marca("fecha")}>`)}
           ${campo(t("Va en","Goes in","Vai em","שייך ל"), `<select id="gxVinculo" class="gx-elige" data-gcampo="vinculo">${opcionesDeVinculo(g, d.vinculo)}</select>${pistaVaEn ? `<small class="gx-pista gx-pista-vaen">${esc(pistaVaEn)}</small>` : ""}`)}
+          ${destinoCampo}
           ${tipoCampo}
           <div class="gx-campo"><span class="gx-et" id="gxPagoEt">${t("¿Quién pagó?","Who paid?","Quem pagou?","מי שילם?")}</span>
             <div class="gx-fila-opc"><div class="gx-opciones gx-seg" id="gxPago" role="group" aria-labelledby="gxPagoEt">${opciones("gasto-pago", "pago", [["persona", t("Yo","Me","Eu","אני"), "gxPagoPersona"], ["organizacion", t("Organización","Organization","Organização","הארגון"), "gxPagoOrg"], ["otro", t("Otra persona","Someone else","Outra pessoa","מישהו/י אחר/ת"), "gxPagoOtro"]], d.pago)}</div>
@@ -30364,6 +30728,8 @@ async function guardarGasto(confirmar){
       pago: ["organizacion", "otro"].includes(d.pago) ? d.pago : "persona", pagoQuien: d.pago === "otro" && d.pagoQuien ? String(d.pagoQuien).slice(0, 200) : null, formaPago: d.formaPago || null,
       tarjeta: d.formaPago === "tarjeta" && d.tarjeta ? d.tarjeta : null, factura: !!d.factura,
       observaciones: String(d.observaciones).trim().slice(0, 500), rendicionId: rid,
+      // De qué destino del viaje es (null = «Todo el viaje»): solo uno de la rendición donde queda.
+      destinoId: d.destinoId && destinosDe(rid).some(x => x.id === d.destinoId) ? d.destinoId : null,
       estado: confirmar ? "confirmado" : "borrador",
       ...(e.leido && e.leido.campos.length ? { lectura: lecturaDelLector(g.lectura, e.leido.campos, e.leido.dudas, null) } : {}) });
     if(String(e.comentario).trim()) await store.gastos.comentar(g.id, String(e.comentario).trim().slice(0, 1000));
@@ -30448,7 +30814,9 @@ function gastoAlEscribir(el, alCambiar){
     }
   }
   if(alCambiar){ el.removeAttribute("data-sug"); el.removeAttribute("data-duda"); (e.tocados = e.tocados || new Set()).add(k); }
-  if(alCambiar && ["moneda", "rendidoMoneda", "formaPago"].includes(k)) renderGasto();
+  // Cambiar a dónde va el gasto cambia sus destinos posibles: si el elegido no es de la rendición nueva, vuelve a «Todo el viaje».
+  if(k === "vinculo"){ const rr = rendicionDeVinculo(v); if(!(rr && destinosDe(rr.id).some(x => x.id === e.d.destinoId))) e.d.destinoId = ""; }
+  if(alCambiar && ["moneda", "rendidoMoneda", "formaPago", "vinculo"].includes(k)) renderGasto();
   return true;
 }
 function verComprobante(id){
@@ -30718,6 +31086,7 @@ const GASTOS_ACCIONES = {
   "gasto-forma": async el => elegirEnVentana("formaPago", el.dataset.forma),
   "gasto-tarjeta": async el => { const e = gastoEdit; if(!e || e.guardando) return; e.d.tarjeta = el.dataset.t; e.cambiado = true; (e.tocados = e.tocados || new Set()).add("tarjeta"); e.faltan = e.faltan.filter(k => k !== "tarjeta"); renderGasto(); const x = document.getElementById("gxTarjeta"); if(x) x.focus(); },
   ...DRIVE_ACCIONES,
+  ...VIAJE_ACCIONES,
   "gastos-prender": async el => prenderGastos(!!el.checked),
   "gastos-abrir-equipo": async el => {
     try{ await guardarGastosConfig({ abierto: !!el.checked }); }
@@ -30803,6 +31172,8 @@ function gastosAlEscribir(el, evento){
     if(evento !== "change") return true;
     anaEstado()[el.dataset.gana] = el.value; return true;
   }
+  if(el.dataset.gxvNombre !== undefined && gastosViajeNombre){ gastosViajeNombre.valor = el.value; return true; }
+  if(el.dataset.vsel !== undefined){ if(evento === "change") elegirParaViaje(el.dataset.vsel, el.checked); return true; }
   if(el.dataset.ghist){
     if(evento !== "change") return true;
     gastosHist[el.dataset.ghist] = el.value;
@@ -32635,6 +33006,7 @@ document.addEventListener("keydown", e=>{
   if(!agendaOverlay.hidden){ agendaVolver(); return; }
   if(!presOverlay.hidden){ cerrarPresentacion(); return; }
   if(!problemaOverlay.hidden){ cerrarProblema(); return; }
+  if(!viajeOverlay.hidden){ cerrarViaje(); return; }
   if(!gastoOverlay.hidden){ pedirCerrarGasto(); return; }
   if(!cumpleOverlay.hidden){ closeCumple(); return; }
   if(!fichaPostOverlay.hidden){ closeFichaPost(); return; }
@@ -32769,6 +33141,8 @@ trapTabWithin(agendaOverlay);
 trapTabWithin(cumpleOverlay);
 trapTabWithin(problemaOverlay);
 trapTabWithin(gastoOverlay);
+trapTabWithin(viajeOverlay);
+viajeOverlay.addEventListener("click", e => { if(e.target === viajeOverlay) cerrarViaje(); });
 trapTabWithin(presOverlay);
 trapTabWithin(fichaPostOverlay);
 trapTabWithin(confirmOverlay);

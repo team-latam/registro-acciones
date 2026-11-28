@@ -323,3 +323,8 @@ la de la función en `_compartido/gastos_drive_funcion.mjs` (`gastos-drive/index
   nunca con lo que dijo Google (puede traer nombres o correos). Un corte o un límite queda «pendiente» y se reintenta solo; lo que hace falta que alguien arregle queda «error».
 - **Un comprobante no se sube dos veces:** cada archivo lleva marcado de qué gasto es (`appProperties.toldot_gasto`), así un reintento después de que la base no alcanzó a anotarlo
   encuentra el que ya está. Si dos copias a la vez crean la misma carpeta, las dos se quedan con la más vieja.
+
+**Viajes con varios destinos** (28/11/2026): `gastos_drive_destino` trae `destinos` (los títulos de las actividades del viaje, en orden de fechas; vacío si es de un solo lugar), `nombre_viaje` (el nombre
+puesto a mano, que manda) y `desde` (el primero que empieza). La pieza (`_compartido/gastos_drive.mjs`: `sinPrefijoComun`, `unirDestinos`, `planDeDestino`) los junta en una sola carpeta:
+«Guayaquil, Montañita y Quito» (sin el «Visita a» que comparten, con comas y una «y»; si no entra en 80 letras, «A, B y 2 más»). La misma regla está en `index.html` y
+`herramientas/pruebas/gastos_viaje_test.mjs` las compara.

@@ -613,6 +613,9 @@ begin
             or public.es_participante(p.participants, yo)) then
       raise exception 'Solo podés cargar gastos en actividades en las que participaste' using errcode = 'insufficient_privilege';
     end if;
+    -- Si esa actividad es un destino de un viaje de esta persona (32-gastos-destinos.sql), la rendición es la del viaje: no se abre otra.
+    select d.rendicion_id into v_id from public.gastos_destinos d where d.autor = yo and d.post_id = p_post;
+    if v_id is not null then return v_id; end if;
     insert into public.gastos_rendiciones (autor, post_id, titulo) values (yo, p_post, left(coalesce(p.title, ''), 200))
       on conflict (autor, post_id) where post_id is not null do nothing;
     select x.id into v_id from public.gastos_rendiciones x where x.autor = yo and x.post_id = p_post;

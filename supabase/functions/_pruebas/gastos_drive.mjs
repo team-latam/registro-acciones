@@ -5,7 +5,7 @@
    crear carpetas y subir archivos) y con nombres inventados.
    ====================================================================== */
 import {
-  limpiarNombre, nombreDeMes, nombreDelViaje, nombreDelArchivo, planDeDestino, motivoDe, normalizar,
+  limpiarNombre, nombreDeMes, nombreDelViaje, nombreDelArchivo, planDeDestino, motivoDe, normalizar, sinPrefijoComun, unirDestinos,
   carpetasDe, buscarOCrearCarpeta, subirComprobante, comprobarCarpeta, copiarComprobante, recorrerRuta, MESES,
 } from "../_compartido/gastos_drive.mjs";
 import { drive, REGISTRO, OTRA_RAIZ, CARPETA } from "./_drive_de_mentira.mjs";
@@ -71,6 +71,32 @@ eq("destino: la rutina sin su mes, no se puede ubicar (no se usa la fecha del ga
 eq("destino: un mes que no existe, no", planDeDestino({ rutina: true, mesRutina: "2026-13-01" }), null);
 eq("destino: una fecha mal escrita, no", planDeDestino({ rutina: false, desde: "marzo", lugar: "Lima" }), null);
 eq("destino: un viaje sin lugar va a «Sin nombre»", planDeDestino({ rutina: false, desde: "2026-02-01", lugar: "" }).carpetaHoja, "Sin nombre");
+
+/* ---------- Un viaje con varios destinos ---------- */
+eq("destinos: un solo lugar queda con su título entero", unirDestinos(["Visita a Guayaquil"]), "Visita a Guayaquil");
+eq("destinos: dos con «y»", unirDestinos(["Visita a Guayaquil", "Visita a Montañita"]), "Guayaquil y Montañita");
+eq("destinos: tres con comas y una «y» al final", unirDestinos(["Visita a Guayaquil", "Visita a Montañita", "Visita a Quito"]), "Guayaquil, Montañita y Quito");
+eq("destinos: cuatro y cinco", [unirDestinos(["A1", "B1", "C1", "D1"]), unirDestinos(["A1", "B1", "C1", "D1", "E1"])], ["A1, B1, C1 y D1", "A1, B1, C1, D1 y E1"]);
+eq("destinos: «Lima Norte» y «Lima Sur» no pierden «Lima»", unirDestinos(["Lima Norte", "Lima Sur"]), "Lima Norte y Lima Sur");
+eq("destinos: un tipo distinto no se recorta", unirDestinos(["Curso en Lima", "Visita a Quito"]), "Curso en Lima y Visita a Quito");
+eq("destinos: sin vacíos, y sin nada es vacío", [unirDestinos(["", "  ", "Quito", "Loja"]), unirDestinos([]), unirDestinos(null)], ["Quito y Loja", "", ""]);
+eq("destinos: lo que no entra en el largo pedido se cuenta («A, B y 2 más»)", unirDestinos(["Guayaquil", "Montañita", "Quito", "Cuenca"], 28), "Guayaquil, Montañita y 2 más");
+eq("destinos: si ni dos entran, el primero y cuántos más", unirDestinos(["Guayaquil", "Montañita", "Quito"], 18), "Guayaquil y 2 más");
+eq("destinos: un solo faltante dice «1 más»", unirDestinos(["Guayaquil", "Montañita", "Quitumbe del Norte"], 30), "Guayaquil, Montañita y 1 más");
+eq("destinos: lo justo no se corta", unirDestinos(["Guayaquil", "Montañita"], 21), "Guayaquil y Montañita");
+eq("sin prefijo: un lugar que empieza igual no se recorta, y siempre queda algo que dice algo", [sinPrefijoComun(["Lima Norte", "Lima Sur"]), sinPrefijoComun(["Visita a", "Visita a Quito"]), sinPrefijoComun(["Visita a Quito"])],
+  [["Lima Norte", "Lima Sur"], ["Visita a", "Visita a Quito"], ["Visita a Quito"]]);
+eq("destino: un viaje con varios lugares lleva los lugares juntos en la carpeta y en el archivo", planDeDestino({ rutina: false, desde: "2026-11-16", fechaGasto: "2026-11-19", lugar: "Visita a Guayaquil", destinos: ["Visita a Guayaquil", "Visita a Montañita"] }),
+  { anio: 2026, mes: 11, carpetaMes: "11. Noviembre", carpetaHoja: "Guayaquil y Montañita", actividad: "Guayaquil y Montañita" });
+eq("destino: un solo lugar en la lista es como siempre", planDeDestino({ rutina: false, desde: "2026-11-16", lugar: "Visita a Guayaquil", destinos: ["Visita a Guayaquil"] }).carpetaHoja, "Visita a Guayaquil");
+eq("destino: el nombre puesto a mano manda sobre los lugares", planDeDestino({ rutina: false, desde: "2026-11-16", lugar: "Visita a Guayaquil", destinos: ["Visita a Guayaquil", "Visita a Montañita"], nombreViaje: "  Viaje a Ecuador " }),
+  { anio: 2026, mes: 11, carpetaMes: "11. Noviembre", carpetaHoja: "Viaje a Ecuador", actividad: "Viaje a Ecuador" });
+eq("destino: un nombre a mano vacío vuelve a los lugares", planDeDestino({ rutina: false, desde: "2026-11-16", lugar: "Visita a Guayaquil", destinos: ["Visita a Guayaquil", "Visita a Montañita"], nombreViaje: "   " }).carpetaHoja, "Guayaquil y Montañita");
+eq("destino: un viaje de otra persona con varios lugares también lleva su nombre en la carpeta y no en el archivo", planDeDestino({ rutina: false, desde: "2026-11-16", lugar: "X", deQuien: "Persona B", destinos: ["Quito", "Loja"] }),
+  { anio: 2026, mes: 11, carpetaMes: "11. Noviembre", carpetaHoja: "Quito y Loja - Persona B", actividad: "Quito y Loja" });
+eq("destino: la rutina no tiene destinos (aunque llegaran)", planDeDestino({ rutina: true, mesRutina: "2026-11-01", destinos: ["A", "B"], nombreViaje: "X" }).carpetaHoja, "Rutina");
+eq("destino: con muchos lugares largos la carpeta no pasa de 80 letras y el archivo, de 60", [(x => [x.carpetaHoja.length <= 80, x.actividad.length <= 60, /más$/.test(x.carpetaHoja)])(planDeDestino({ rutina: false, desde: "2026-11-16", lugar: "X",
+  destinos: ["Guayaquil de las Pampas", "Montañita del Mar", "Quito de los Andes", "Cuenca la Antigua", "Loja la Musical"] }))], [[true, true, true]]);
 
 /* ---------- Un Drive de mentira (_drive_de_mentira.mjs) ---------- */
 const TOKEN = "token-de-prueba";

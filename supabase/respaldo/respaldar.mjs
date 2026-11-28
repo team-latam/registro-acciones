@@ -39,7 +39,7 @@ export const TABLAS = {
   problemas: "id",
   // Los gastos y la cuenta corriente (27-gastos.sql, 15/11/2026). Los
   // comprobantes van con los demás archivos del bucket (gastos/…).
-  gastos_rendiciones: "id", gastos: "id", gastos_comentarios: "id", gastos_movimientos: "id", gastos_cambios: "id",
+  gastos_rendiciones: "id", gastos_destinos: "id", gastos: "id", gastos_comentarios: "id", gastos_movimientos: "id", gastos_cambios: "id",
   // Brújula (30-brujula.sql, 23/11/2026): el catálogo de carpetas y planillas y los paquetes. No lleva quién tiene acceso:
   // eso vive en Drive. Los padres antes que lo que depende de ellos.
   brujula_planillas: "id", brujula_carpetas: "id", brujula_paquetes: "id", brujula_paquete_carpetas: "id",

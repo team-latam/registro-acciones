@@ -70,16 +70,48 @@ export function nombreDelArchivo({ fecha, concepto, actividad, nombreOriginal, t
 /* ---------- A dónde va ---------- */
 // De los datos de la rendición, en qué mes va y cómo se llama la carpeta de adentro.
 //   rutina: { mesRutina: "AAAA-MM-01" }
-//   viaje:  { desde: "AAAA-MM-DD" (o, si falta, la fecha del gasto), lugar, deQuien }
+//   viaje:  { desde: "AAAA-MM-DD" (o, si falta, la fecha del gasto), lugar, deQuien, destinos (los lugares de un viaje con varios, en orden de fechas), nombreViaje (el nombre a mano) }
 // Contesta { anio, mes, carpetaMes, carpetaHoja, actividad } o null si falta de dónde sacar el mes.
-export function planDeDestino({ rutina, mesRutina, desde, fechaGasto, lugar, deQuien }){
+// Los nombres de los lugares de un viaje con varios destinos (32-gastos-destinos.sql): se saca lo que todos empiezan igual, pero solo relleno
+// (el tipo de actividad y las preposiciones: «Visita a Guayaquil» y «Visita a Montañita» → «Guayaquil» y «Montañita»; «Lima Norte» y «Lima Sur»
+// quedan como están), y siempre sobra algo que dice algo. Es el mismo criterio y la misma lista que `sinPrefijoComun` de index.html
+// (gastos_viaje_test.mjs los compara).
+const RELLENO = new Set(["visita", "visitas", "viaje", "curso", "seminario", "congreso", "reunion", "encuentro", "jornada", "taller", "retiro",
+  "a", "al", "de", "del", "en", "la", "el", "los", "las", "con", "para", "visit", "trip", "to", "in", "of", "the", "course", "viagem", "em", "da", "do"]);
+export function sinPrefijoComun(nombres){
+  const l = nombres.map(n => String(n ?? "").trim()), ps = l.map(n => n.split(/\s+/));
+  if(l.length < 2) return l;
+  const llano = w => w.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  let k = 0;
+  while(ps.every(p => p.length > k + 1 && llano(p[k]) === llano(ps[0][k])) && RELLENO.has(llano(ps[0][k]))) k++;
+  while(k > 0 && ps.some(p => p.slice(k).every(w => RELLENO.has(llano(w))))) k--;
+  return k ? ps.map(p => p.slice(k).join(" ")) : l;
+}
+// «A», «A y B», «A, B y C» (la «y» va siempre en español: así se llaman todas las carpetas). Si no entra en `max` letras, se queda con los
+// primeros que entren y dice cuántos quedaron afuera: «A, B y 2 más».
+export function unirDestinos(titulos, max = 80){
+  const l = sinPrefijoComun((titulos || []).map(x => String(x ?? "").trim()).filter(Boolean));
+  if(!l.length) return "";
+  const todos = l.length < 2 ? l[0] : `${l.slice(0, -1).join(", ")} y ${l[l.length - 1]}`;
+  if(todos.length <= max) return todos;
+  for(let k = l.length - 1; k >= 1; k--){
+    const c = `${l.slice(0, k).join(", ")} y ${l.length - k} más`;
+    if(c.length <= max) return c;
+  }
+  return limpiarNombre(`${l[0]} y ${l.length - 1} más`, max);
+}
+// Un viaje con varios destinos: el nombre puesto a mano manda; si no, los lugares juntos; si no (un solo lugar), el lugar.
+export function planDeDestino({ rutina, mesRutina, desde, fechaGasto, lugar, deQuien, destinos, nombreViaje }){
   const f = rutina ? mesRutina : (desde || fechaGasto);
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(f ?? ""));
   if(!m) return null;
   const carpetaMes = nombreDeMes(Number(m[2]));
   if(!carpetaMes) return null;
-  const carpetaHoja = rutina ? "Rutina" : nombreDelViaje(lugar, deQuien);
-  return { anio: Number(m[1]), mes: Number(m[2]), carpetaMes, carpetaHoja, actividad: rutina ? "Rutina" : limpiarNombre(lugar, 60) };
+  const aMano = String(nombreViaje ?? "").trim();
+  const unido = !rutina && !aMano && Array.isArray(destinos) && destinos.length >= 2;
+  const nombre = aMano || (unido ? unirDestinos(destinos, 80) : lugar);
+  const carpetaHoja = rutina ? "Rutina" : nombreDelViaje(nombre, deQuien);
+  return { anio: Number(m[1]), mes: Number(m[2]), carpetaMes, carpetaHoja, actividad: rutina ? "Rutina" : unido ? limpiarNombre(unirDestinos(destinos, 60), 60) : limpiarNombre(nombre, 60) };
 }
 
 /* ---------- Hablar con Drive ---------- */

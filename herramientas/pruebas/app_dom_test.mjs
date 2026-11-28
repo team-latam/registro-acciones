@@ -230,6 +230,8 @@ export function createClient(url, clave){
             const post = T("posts").find(x => x.id === args.p_post);
             if(!post) return mal("P0002", "Esa actividad no existe");
             if(post.activity_type === "rutina") return mal("22023", "Los gastos de rutina van a la rutina del mes");
+            const dv = T("gastos_destinos").find(x => x.autor === yo && x.post_id === args.p_post);
+            if(dv) return { data: dv.rendicion_id, error: null };
             let r = T("gastos_rendiciones").find(x => x.autor === yo && x.post_id === args.p_post);
             if(!r) T("gastos_rendiciones").push(r = { id: "ren_" + Math.random().toString(36).slice(2, 10), autor: yo, post_id: args.p_post, rutina_mes: null,
               titulo: post.title || "", estado: "abierta", total_manual: {}, total_manual_confirmado: false, creada_el: ahora, tocada_el: ahora });
@@ -241,6 +243,64 @@ export function createClient(url, clave){
             titulo: "", estado: "abierta", total_manual: {}, total_manual_confirmado: false, creada_el: ahora, tocada_el: ahora });
           return { data: r.id, error: null };
         }
+        // Viajes con varios destinos (32-gastos-destinos.sql): lo mismo que la base.
+        if(nombre === "gastos_destino_sumar"){
+          const r = T("gastos_rendiciones").find(x => x.id === args.p_rendicion);
+          if(!r || r.autor !== yo) return mal("42501", "Esa rendición no es tuya");
+          if(!["abierta", "observada"].includes(r.estado)) return mal("23514", "Esa rendición ya se mandó");
+          if(!r.post_id) return mal("23514", "Solo un viaje de una actividad puede tener varios destinos");
+          const post = T("posts").find(x => x.id === args.p_post);
+          if(!post) return mal("P0002", "Esa actividad no existe");
+          const D = T("gastos_destinos");
+          if(args.p_post === r.post_id || D.some(d => d.rendicion_id === r.id && d.post_id === args.p_post)) return mal("23514", "Ese destino ya está en este viaje");
+          if(D.some(d => d.autor === yo && d.post_id === args.p_post && d.rendicion_id !== r.id)) return mal("23514", "Ese destino ya es parte de otro viaje con varios destinos");
+          const r2 = T("gastos_rendiciones").find(x => x.autor === yo && x.post_id === args.p_post && x.id !== r.id);
+          if(r2){
+            if(!["abierta", "observada"].includes(r2.estado)) return mal("23514", "La rendición de esa actividad ya se mandó");
+            if(T("gastos").some(g => g.rendicion_id === r2.id && g.estado === "aprobado")) return mal("23514", "La rendición de esa actividad tiene gastos aprobados");
+            if(Object.keys(r2.total_manual || {}).length) return mal("23514", "La rendición de esa actividad tiene un total rápido: borralo antes de juntarla");
+          }
+          let principal = D.find(d => d.rendicion_id === r.id && d.post_id === r.post_id);
+          if(!principal){
+            const pp = T("posts").find(x => x.id === r.post_id);
+            D.push(principal = { id: "dst_" + Math.random().toString(36).slice(2, 10), rendicion_id: r.id, autor: yo, post_id: r.post_id, titulo: (pp && pp.title) || r.titulo || "", creado_el: ahora });
+            T("gastos").forEach(g => { if(g.rendicion_id === r.id && !g.destino_id) g.destino_id = principal.id; });
+          }
+          const nuevo = { id: "dst_" + Math.random().toString(36).slice(2, 10), rendicion_id: r.id, autor: yo, post_id: args.p_post, titulo: post.title || "", creado_el: new Date(Date.now() + 1).toISOString() };
+          D.push(nuevo);
+          let movidos = 0;
+          if(r2){
+            T("gastos").forEach(g => { if(g.rendicion_id === r2.id){ g.rendicion_id = r.id; g.destino_id = nuevo.id; movidos++; } });
+            T("gastos_cambios").forEach(c => { if(c.rendicion_id === r2.id) c.rendicion_id = r.id; });
+            estado.tablas.gastos_rendiciones = T("gastos_rendiciones").filter(x => x.id !== r2.id);
+          }
+          return { data: { destino: nuevo.id, movidos }, error: null };
+        }
+        if(nombre === "gastos_destino_sacar"){
+          const r = T("gastos_rendiciones").find(x => x.id === args.p_rendicion);
+          if(!r || r.autor !== yo) return mal("42501", "Esa rendición no es tuya");
+          if(!["abierta", "observada"].includes(r.estado)) return mal("23514", "Esa rendición ya se mandó");
+          const d = T("gastos_destinos").find(x => x.id === args.p_destino && x.rendicion_id === r.id);
+          if(!d) return mal("P0002", "Ese destino no es de esta rendición");
+          if(d.post_id === r.post_id) return mal("23514", "El primer destino del viaje no se saca");
+          if(T("gastos").some(g => g.destino_id === d.id)) return mal("23514", "Todavía hay gastos de ese destino: pasalos antes a otro");
+          estado.tablas.gastos_destinos = T("gastos_destinos").filter(x => x.id !== d.id);
+          if(T("gastos_destinos").filter(x => x.rendicion_id === r.id).length <= 1){
+            T("gastos").forEach(g => { if(g.rendicion_id === r.id) g.destino_id = null; });
+            estado.tablas.gastos_destinos = T("gastos_destinos").filter(x => x.rendicion_id !== r.id);
+            r.nombre = null;
+          }
+          return { data: true, error: null };
+        }
+        if(nombre === "gastos_viaje_nombrar"){
+          const r = T("gastos_rendiciones").find(x => x.id === args.p_rendicion);
+          if(!r || r.autor !== yo) return mal("42501", "Esa rendición no es tuya");
+          if(!["abierta", "observada"].includes(r.estado)) return mal("23514", "Esa rendición ya se mandó");
+          const v = String(args.p_nombre || "").trim();
+          if(v.length > 120) return mal("23514", "El nombre del viaje no puede pasar de 120 letras");
+          r.nombre = v || null;
+          return { data: true, error: null };
+        }
         if(nombre === "gastos_rendicion_borrar"){
           const r = T("gastos_rendiciones").find(x => x.id === args.p_id);
           // La persona, la suya mientras la puede corregir; el admin fijo, cualquiera (también aprobada, 17/11).
@@ -250,6 +310,7 @@ export function createClient(url, clave){
           const antes = T("gastos").length;
           estado.tablas.gastos = T("gastos").filter(g => g.rendicion_id !== r.id);
           estado.tablas.gastos_comentarios = T("gastos_comentarios").filter(c => estado.tablas.gastos.some(g => g.id === c.gasto_id));
+          estado.tablas.gastos_destinos = T("gastos_destinos").filter(x => x.rendicion_id !== r.id);
           estado.tablas.gastos_rendiciones = T("gastos_rendiciones").filter(x => x.id !== r.id);
           return { data: antes - estado.tablas.gastos.length, error: null };
         }

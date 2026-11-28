@@ -50,7 +50,8 @@ export function drive({ pagina = 100 } = {}){
     }
     if(metodo === "POST" && u.pathname === "/upload/drive/v3/files"){
       const texto = Buffer.from(init.body).toString("latin1");
-      const meta = JSON.parse(/\r\n\r\n(\{.*?\})\r\n--/s.exec(texto)[1]);
+      // Los metadatos son JSON en UTF-8 (con ñ y tildes en los nombres); el archivo va en binario: por eso se leen de dos maneras.
+      const meta = JSON.parse(/\r\n\r\n(\{.*?\})\r\n--/s.exec(Buffer.from(init.body).toString("utf8"))[1]);
       const inicio = texto.indexOf("\r\n\r\n", texto.indexOf("\r\n\r\n") + 4) + 4, fin = texto.lastIndexOf("\r\n--");
       const a = d.archivo(meta.name, meta.parents[0], { appProperties: meta.appProperties || {} });
       a.bytes = Buffer.from(texto.slice(inicio, fin), "latin1"); a.tipo = /Content-Type: ([^\r]+)\r\n\r\n/.exec(texto.slice(texto.indexOf("--", 5)))?.[1];

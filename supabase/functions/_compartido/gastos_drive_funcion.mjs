@@ -81,7 +81,7 @@ export async function atender(req, { env, fetch: traer = fetch, ahora = Date.now
     // Para mirar a dónde iría algo hay que ser admin: la base le da el detalle completo a un admin aun con la copia apagada, y a nadie más.
     if(accion === "previsualizar" && (await rpc("puede_gestionar_gastos_drive")) !== true) return responder({ error: "no-admin" }, 403);
     if(!d.listo) return responder(accion === "copiar" ? { estado: "todavia", motivo: d.motivo } : { listo: false, motivo: d.motivo });
-    const plan = planDeDestino({ rutina: d.rutina, mesRutina: d.mes_rutina, desde: d.desde, fechaGasto: d.gasto.fecha, lugar: d.lugar, deQuien: d.de_quien });
+    const plan = planDeDestino({ rutina: d.rutina, mesRutina: d.mes_rutina, desde: d.desde, fechaGasto: d.gasto.fecha, lugar: d.lugar, deQuien: d.de_quien, destinos: d.destinos, nombreViaje: d.nombre_viaje });
     const nombre = plan ? nombreDelArchivo({ fecha: d.gasto.fecha, concepto: d.gasto.concepto, actividad: plan.actividad, nombreOriginal: d.gasto.archivo_nombre, tipo: d.gasto.archivo_tipo }) : null;
     const ent = { registroId: d.registro, nombres: d.nombres, destino: plan };
 

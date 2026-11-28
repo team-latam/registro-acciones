@@ -118,17 +118,20 @@ create policy gastos_drive_leer on public.gastos_drive for select
 -- llama (no se distingue: así no se averigua qué gastos hay), y si no, un objeto con lo que la función necesita:
 --   { activo: false }                         el interruptor está apagado (y quien llama no es admin): no se copia nada
 --   { activo, listo: false, motivo }          todavía no se puede: borrador, sin comprobante o sin vincular a una rendición
---   { activo, listo: true, gasto, autor, registro, nombres, rutina, mes_rutina, desde, lugar, de_quien }
+--   { activo, listo: true, gasto, autor, registro, nombres, rutina, mes_rutina, desde, lugar, destinos, nombre_viaje, de_quien }
 -- Un admin recibe todo también con el interruptor apagado (`activo: false`): así puede mirar a dónde iría cada cosa antes
 -- de prenderlo. `registro` es la carpeta madre (null si todavía no se cargó). `nombres` son los nombres con los que se busca
 -- la carpeta de quien cargó el gasto (el autor, no quien llama): el primero (su nombre de pila) es con el que se crea si no
 -- existe; los otros (su apodo, su nombre entero) sirven para reconocer una carpeta que ya está. El nombre del viaje sale del
 -- título de la actividad (el mismo que muestra la app), y si no hay, del título guardado o del lugar de la rendición. Un viaje
 -- va en el mes en que EMPIEZA (`desde`; en una rendición histórica, su propio `desde`).
+-- Un viaje con varios destinos (32-gastos-destinos.sql): `destinos` son los títulos de sus actividades en orden de fechas (vacío si
+-- es de un solo lugar; la pieza de Drive los junta con comas y una «y»), `nombre_viaje` el nombre puesto a mano (manda sobre todo
+-- lo demás) y `desde` la fecha en que empieza el primero.
 create or replace function public.gastos_drive_destino(p_gasto uuid) returns jsonb
   language plpgsql stable security definer set search_path = '' as $$
 declare g public.gastos; r public.gastos_rendiciones; p public.posts; m public.members; a public.gastos_drive_ajustes;
-        v_nombres jsonb := '[]'::jsonb; c text; v_activo boolean;
+        v_nombres jsonb := '[]'::jsonb; c text; v_activo boolean; v_destinos jsonb := '[]'::jsonb; v_desde date;
 begin
   select * into g from public.gastos where id = p_gasto;
   if not found or not public.gastos_drive_puede(g.autor) then return null; end if;
@@ -148,6 +151,12 @@ begin
   end loop;
   -- Alguien que ya no está en el equipo (o sin nombre cargado): lo que hay antes de la arroba de su correo.
   if jsonb_array_length(v_nombres) = 0 then v_nombres := to_jsonb(array[initcap(split_part(lower(btrim(g.autor)), '@', 1))]); end if;
+  -- Los lugares del viaje (si tiene varios): por la fecha en que empieza cada actividad, y a igual fecha, en el orden en que se sumaron.
+  select coalesce(jsonb_agg(s.t order by s.f nulls last, s.orden), '[]'::jsonb), min(s.f) into v_destinos, v_desde
+    from (select coalesce(nullif(btrim(px.title), ''), nullif(btrim(d.titulo), '')) as t, px.start_date as f, d.creado_el as orden
+            from public.gastos_destinos d left join public.posts px on px.id = d.post_id where d.rendicion_id = r.id) s
+   where s.t is not null;
+  if jsonb_array_length(v_destinos) < 2 then v_destinos := '[]'::jsonb; v_desde := null; end if;
   return jsonb_build_object(
     'activo', v_activo, 'listo', true,
     'gasto', jsonb_build_object('id', g.id, 'fecha', g.fecha, 'concepto', g.concepto, 'archivo', g.archivo,
@@ -157,8 +166,10 @@ begin
     'nombres', v_nombres,
     'rutina', r.rutina_mes is not null,
     'mes_rutina', r.rutina_mes,
-    'desde', coalesce(r.desde, p.start_date),
+    'desde', case when v_desde is not null then least(coalesce(r.desde, p.start_date, v_desde), v_desde) else coalesce(r.desde, p.start_date) end,
     'lugar', coalesce(nullif(btrim(p.title), ''), nullif(btrim(r.titulo), ''), nullif(btrim(r.lugar), '')),
+    'destinos', v_destinos,
+    'nombre_viaje', nullif(btrim(coalesce(r.nombre, '')), ''),
     'de_quien', null);
 end $$;
 

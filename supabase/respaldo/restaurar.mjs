@@ -46,7 +46,7 @@ import { TABLAS } from "./respaldar.mjs";
 export const ORDEN = ["members", "former_members", "access_requests", "app_config", "user_prefs", "personas",
   "posts", "replies", "audit_log", "calendar_sugerencias", "calendar_sacados",
   "agenda_listas", "instituciones", "contactos", "problemas",
-  "gastos_rendiciones", "gastos", "gastos_comentarios", "gastos_movimientos", "gastos_cambios",
+  "gastos_rendiciones", "gastos_destinos", "gastos", "gastos_comentarios", "gastos_movimientos", "gastos_cambios",
   "brujula_planillas", "brujula_carpetas", "brujula_paquetes", "brujula_paquete_carpetas",
   "gastos_drive_ajustes", "gastos_drive"];
 const BUCKET = "adjuntos";

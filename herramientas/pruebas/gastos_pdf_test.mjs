@@ -179,6 +179,34 @@ const marcar = async (p, l, donde = ".gx-paso") => {
   await p.close();
 }
 
+// ---------- 1b. Un viaje con varios destinos: la planilla trae «Por destino» (28/11/2026) ----------
+{
+  const base = datos();
+  const hoy = new Date().toISOString();
+  // Montevideo (la actividad de la rendición) y Rosario, unidos en un solo viaje; el taxi y el hotel, cada uno de su lugar, y la cena de todo el viaje.
+  base.gastos_destinos = [{ id: "dv1", rendicion_id: "ren_mvd", autor: ADMIN, post_id: "p9", titulo: "Visita a Montevideo", creado_el: hoy },
+    { id: "dv2", rendicion_id: "ren_mvd", autor: ADMIN, post_id: "p1", titulo: "Visita a la comunidad de Rosario", creado_el: hoy }];
+  Object.assign(base.gastos.find(g => g.id === "gx1"), { destino_id: "dv1" });
+  Object.assign(base.gastos.find(g => g.id === "gx2"), { destino_id: "dv2" });
+  const { p, errores } = await entrar(b, ADMIN, PERS[0].name, { viewport: { width: 1280, height: 900 }, pagina: PAGINA, base, iniciar: ANOTAR + TRADUCTOR });
+  await sirvo(p);
+  await irGastos(p);
+  await abrir(p, "ren_mvd");
+  const { nombre, bytes } = await bajar(p);
+  const dib = await p.evaluate(() => window.__dibujado);
+  eq("un viaje con varios destinos: el PDF se baja con el nombre del viaje (los lugares juntos)", /^Montevideo y la comunidad de Rosario - /.test(nombre || "") || /^Montevideo y Rosario - /.test(nombre || ""), true);
+  eq("…y su planilla trae «Por destino», con cada lugar y lo de todo el viaje", [dib.includes("Por destino"), dib.includes("Montevideo"), dib.some(s => /Rosario/.test(s)), dib.includes("Todo el viaje")], [true, true, true, true]);
+  eq("…sin errores", errores, []);
+  await p.close();
+}
+{
+  // Un viaje de un solo lugar no lleva el bloque «Por destino».
+  const { p } = await entrar(b, ADMIN, PERS[0].name, { viewport: { width: 1280, height: 900 }, pagina: PAGINA, base: datos(), iniciar: ANOTAR + TRADUCTOR });
+  await sirvo(p); await irGastos(p); await abrir(p, "ren_mvd"); await bajar(p);
+  eq("un solo lugar: la planilla no trae «Por destino»", (await p.evaluate(() => window.__dibujado)).includes("Por destino"), false);
+  await p.close();
+}
+
 // ---------- 2. Un comprobante que no se puede leer ----------
 {
   const { p, errores } = await entrar(b, ADMIN, PERS[0].name, { viewport: { width: 1280, height: 900 }, pagina: PAGINA, base: datos(), iniciar: SIN_TRADUCTOR });

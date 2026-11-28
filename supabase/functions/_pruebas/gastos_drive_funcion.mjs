@@ -136,6 +136,25 @@ const resumen = r => [r.estado, r.cuerpo];
   eq("copiar la rutina: va a persona › mes › Rutina", [r.cuerpo.estado, rutina && rutina.name, rutina && m.d.nombres(rutina.id)], ["copiado", "Rutina", ["12-9-2026 - Cena - Rutina.jpg"]]);
 }
 {
+  // Un viaje con varios destinos (32-gastos-destinos.sql): una sola carpeta con los lugares juntos, en el mes en que empieza el primero.
+  const m = mundo({ destino: destino({ desde: "2026-11-16", lugar: "Visita a Guayaquil", destinos: ["Visita a Guayaquil", "Visita a Montañita", "Visita a Quito"], nombre_viaje: null }, { fecha: "2026-11-19" }) });
+  const r = await copiar(m);
+  eq("copiar un viaje de varios destinos: una carpeta con los lugares juntos, en el mes del primero, y el archivo con el mismo nombre", [r.cuerpo.estado, m.d.hijos(m.d.meses[11].id).map(c => c.name),
+    m.d.nombres(m.d.hijos(m.d.meses[11].id)[0].id)], ["copiado", ["Guayaquil, Montañita y Quito"], ["19-11-2026 - Taxi - Guayaquil, Montañita y Quito.pdf"]]);
+}
+{
+  const m = mundo({ destino: destino({ desde: "2026-11-16", lugar: "Visita a Guayaquil", destinos: ["Visita a Guayaquil", "Visita a Montañita"], nombre_viaje: "Viaje a Ecuador" }, { fecha: "2026-11-19" }) });
+  await copiar(m);
+  eq("copiar un viaje con nombre puesto a mano: la carpeta lleva ese nombre", m.d.hijos(m.d.meses[11].id).map(c => c.name), ["Viaje a Ecuador"]);
+}
+{
+  // Dos comprobantes del mismo viaje, de dos destinos, van a la MISMA carpeta (no una por destino).
+  const m = mundo({ destino: destino({ desde: "2026-11-16", lugar: "Visita a Guayaquil", destinos: ["Visita a Guayaquil", "Visita a Montañita"] }, { fecha: "2026-11-16" }) });
+  await copiar(m);
+  m.reg.destino = destino({ desde: "2026-11-16", lugar: "Visita a Guayaquil", destinos: ["Visita a Guayaquil", "Visita a Montañita"] }, { id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd", fecha: "2026-11-20", concepto: "Cena", archivo: "gastos/dddddddd-dddd-4ddd-8ddd-dddddddddddd/c.pdf" });
+  eq("copiar: dos comprobantes de un mismo viaje caen en la misma carpeta", m.d.hijos(m.d.meses[11].id).length, 1);
+}
+{
   const m = mundo({ destino: destino({ desde: "2026-03-28", lugar: "La Paz" }, { fecha: "2026-04-02" }) });
   const r = await copiar(m);
   eq("copiar un viaje que cruza de mes: va en el mes en que empieza", [r.cuerpo.estado, m.d.hijos(m.d.meses[3].id).map(c => c.name), m.d.hijos(m.d.meses[4].id).length], ["copiado", ["La Paz"], 0]);

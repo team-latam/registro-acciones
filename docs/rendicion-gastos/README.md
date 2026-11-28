@@ -159,6 +159,34 @@ interruptor**). Después, la primera prueba real: pegar «Registro», mirar «As
 **Pendiente de decidir:** cuándo un viaje es «de otra persona» (el nombre «Lugar - Persona» de las carpetas de hoy); por ahora la función lo soporta pero la base manda siempre «propio».
 Y los comprobantes de la cuenta corriente (recibos de adelantos y cambios de moneda), que van en otras rutas del bucket, todavía no se copian.
 
+### Viajes con varios destinos (28/11/2026; en la rama, sin subir a `main` hasta el OK del usuario)
+
+**Lo pidió el usuario** al ir a Ecuador (Guayaquil y Montañita): para los gastos es **un solo viaje** (una carpeta de Drive, una rendición, un total); para el cierre de la visita y
+la información siguen siendo **dos actividades**. Y quiere ver **cuánto se gastó en cada destino**, sean 2, 3 o más. Lo mostré en una maqueta con la app de verdad (capturas) y
+lo aprobó («Perfecto»).
+
+**Cómo está hecho** (`supabase/32-gastos-destinos.sql`, `supabase/pruebas/71-gastos-destinos.sql`, `herramientas/pruebas/gastos_viaje_test.mjs`):
+- Una rendición de un solo lugar **no tiene destinos** y se ve como siempre (solo un link chico, «＋ Sumar otro destino al viaje»). Al sumar el segundo, se crean las filas de
+  `gastos_destinos` de los dos: la actividad de la rendición (el primero, que no se saca) y el nuevo. Un destino que ya tiene gastos no se puede sacar.
+- **Sumar un destino** (`gastos_destino_sumar`): si la persona ya tenía rendición propia en esa actividad, sus gastos y sus cambios de moneda **pasan al viaje**, cada gasto con el
+  destino de su visita, y esa rendición vacía se borra. Lo que ya estaba en la rendición del viaje también queda con el destino de su visita (cada gasto conserva de dónde vino);
+  lo que sirve para todos, como el pasaje, se pasa a mano a «Todo el viaje». No se junta si la otra rendición ya se mandó, tiene gastos aprobados o un total rápido.
+  Una actividad que es destino de un viaje no tiene rendición aparte: pedirla (`gastos_rendicion_abrir`) devuelve la del viaje.
+- **De qué destino es un gasto** (`gastos.destino_id`): al revisarlo aparece «¿De qué destino?» (botones; una lista si son más de tres o los nombres son largos). Sin tocar nada es
+  «Todo el viaje». Solo puede ser un destino de SU rendición (lo controla un disparador).
+- **El nombre**: sale solo, en orden de fechas, con comas y una «y» al final («Guayaquil, Montañita y Quito»), sacando el «Visita a» que comparten los destinos (solo relleno: «Lima Norte» y
+  «Lima Sur» no pierden «Lima»; la regla está duplicada en `index.html` y en `_compartido/gastos_drive.mjs` y una prueba las compara). Se puede cambiar a mano (`gastos_rendiciones.nombre`,
+  `gastos_viaje_nombrar`); si el viaje vuelve a un solo lugar, el nombre a mano se borra. En la pantalla la «y» sigue el idioma (and, e, ו); en Drive va siempre en español.
+- **«Por destino»** (en la rendición): una línea por destino con su total y su porcentaje (si todo está en una moneda), y «Todo el viaje» aparte, con un botón para **repartir lo compartido
+  en partes iguales** (al centavo; el total no cambia). También en la planilla del PDF de entrega y en una columna «Destino» del Excel.
+- **Drive**: una sola carpeta con los lugares juntos, en el mes en que empieza el primer destino; si el nombre no entra en 80 letras, «A, B y 2 más». Lo ya copiado a la carpeta de un
+  destino antes de unirlos no se mueve.
+- **Estadísticas y Análisis**: un gasto de un destino cuenta en la actividad de ESE destino (su ciudad, su país, sus días); el de «Todo el viaje», en la de la rendición.
+- El recorrido de bienvenida lo cuenta en una frase (paso «Gastos»).
+
+**Lo que no se hizo (a propósito):** sacar un destino que ya tiene gastos los devolvería a una rendición propia; por ahora hay que pasarlos antes a otro destino. Los comprobantes ya
+copiados a Drive no se mueven de carpeta al unir.
+
 ### Etapa 1, por partes
 
 - [x] **Base de datos** (publicada el 15/11): `supabase/27-gastos.sql` — cuatro tablas (`gastos_rendiciones`,
