@@ -260,7 +260,7 @@ for(const [quien, nombre, gastos, rotulo] of [[ANA.email, ANA.name, { prendido: 
   await p.click('[data-action="gastos-enviar"]'); await aceptar(p);
   eq("mandar: pregunta y la manda con la función de la base", await hasta(p, () => window.__sb.tablas.gastos_rendiciones.find(r => r.id === "ren_mvd").estado === "enviada"), true);
   eq("…una vez", (await rpcs(p, "gastos_rendicion_enviar")), [{ p_id: "ren_mvd" }]);
-  eq("mandada, sus gastos dicen «En revisión», como la rendición", await hasta(p, () => [...document.querySelectorAll(".gx-filas .gx-chip")].every(c => c.textContent === "En revisión")
+  eq("mandada, sus gastos dicen «En revisión», como la rendición", await hasta(p, () => [...document.querySelectorAll(".gx-filas .gx-chip:not([data-drive])")].every(c => c.textContent === "En revisión")
     && document.querySelectorAll(".gx-filas .gx-chip").length > 0), true);
   eq("mandada, dice que la está revisando un admin y no se puede tocar", await p.evaluate(() => [/^La mandaste el /.test((document.querySelector(".gx-paso b") || {}).textContent || ""),
     (document.querySelector('.gx-camino [aria-current="step"]') || {}).textContent, !document.querySelector('[data-action="gastos-subir"]'), !document.querySelector('[data-action="gastos-enviar"]')]), [true, "4En revisión", true, true]);
@@ -1232,7 +1232,7 @@ for(const [quien, nombre, gastos, rotulo] of [[ANA.email, ANA.name, { prendido: 
   // en todas las solapas (gastos_solapa_foto_test.mjs lo mira con más detalle).
   eq("en gastos está el «+», como en las demás solapas", await p.evaluate(() => { const f = document.getElementById("fab"); return !!f && getComputedStyle(f).display !== "none"; }), true);
   await abrirRen(p, "ren_mvd"); await p.waitForTimeout(150);
-  eq("los estados de los gastos: «Falta confirmar» y «Confirmado» (antes «Listo»)", await textos(p, ".gx-filas .gx-chip"), ["Falta confirmar", "Confirmado", "Confirmado"]);
+  eq("los estados de los gastos: «Falta confirmar» y «Confirmado» (antes «Listo»)", await textos(p, ".gx-filas .gx-chip:not([data-drive])"), ["Falta confirmar", "Confirmado", "Confirmado"]);
   await p.click('[data-action="gasto-abrir"][data-id="gx3"]'); await p.waitForSelector("#gastoOverlay:not([hidden])");
   eq("«¿Quién pagó?» tiene una tercera opción: «Otra persona»", await p.$$eval("#gxPago [data-pago]", l => l.map(b => b.textContent.trim())), ["Yo", "Organización", "Otra persona"]);
   await tocar(p, "#gxPagoOtro");
