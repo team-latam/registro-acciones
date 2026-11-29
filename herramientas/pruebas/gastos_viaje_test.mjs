@@ -350,8 +350,8 @@ for(const [nombre, opc, enLinea] of [["compu", { viewport: { width: 1280, height
   });
   eq("cuadro de comprobantes, " + nombre + (enLinea ? ": la lista y los botones en la misma línea y a la misma altura" : ": no entran al lado, los botones bajan debajo de la lista"), enLinea ? [m.mismaLinea, m.mismaAltura] : [m.debajo, !m.mismaLinea], [true, true]);
   const esperados = { "compu": ["Cancelar", "📎 Elegir los archivos"], "compu ancha": ["Cancelar", "📎 Elegir los archivos"], "hebreo": ["ביטול", "📎 בחירת הקבצים"],
-    "celular": ["Cancelar", "📷 Foto", "📎 Archivos"], "celular angosto": ["Cancelar", "📷 Foto", "📎 Archivos"], "celular en hebreo": ["ביטול", "📷 צילום", "📎 קבצים"] };
-  eq("cuadro de comprobantes, " + nombre + (enLinea ? ": los botones dicen su nombre entero" : ": cancelar, foto y archivos en UNA sola fila, con nombres cortos"), [m.unaFila, m.textos], [true, esperados[nombre]]);
+    "celular": ["Cancelar", "📎 Subir comprobantes"], "celular angosto": ["Cancelar", "📎 Subir comprobantes"], "celular en hebreo": ["ביטול", "📎 העלאת קבלות"] };
+  eq("cuadro de comprobantes, " + nombre + (enLinea ? ": los botones dicen su nombre entero" : ": «Cancelar» y «Subir comprobantes» en UNA sola fila (un solo botón para subir: la cámara, la galería y los archivos salen de ahí)"), [m.unaFila, m.textos], [true, esperados[nombre]]);
   eq("cuadro de comprobantes, " + nombre + ": nada se sale del cuadro ni de la pantalla", [m.botones >= 2, m.adentro, m.sinDesborde, errores], [true, true, true, []]);
   await p.close();
 }

@@ -385,18 +385,23 @@ copiados a Drive no se mueven de carpeta al unir.
     se pudo evitar sin volver a esperar.
   - **El «+» adentro de Gastos** (compu): vuelve. Sigue sin verse en «Revisar en lista» (los botones de abajo flotan
     ahí) y en la lista de tipos de Administración.
-  - **Sacar una foto**: en «¿De qué son estos comprobantes?», en la barra de una rendición vacía y arriba de la lista
-    de gastos («Subir más»), un botón **«📷 Sacar una foto»** abre la cámara de atrás del celular (`<input type="file"
-    accept="image/*" capture="environment">`, `#gastosFoto`) y la foto va por el mismo camino que cualquier comprobante
-    (huella, miniatura, lector). Una foto por vez, como hace el navegador; para varias, se toca de nuevo («Subir más»).
-    Se ofrece **solo en pantallas táctiles** (`pointer: coarse`): en una compu `capture` se ignora y abriría el selector
-    de archivos, que ya está en «Subir». Por qué aparte: en Android, con fotos y PDF juntos en `accept`, el selector no
-    ofrece la cámara. La cámara entrega siempre «image.jpg»: la app le pone «Foto AAAA-MM-DD HH.MM.SS.jpg» (sin la fecha
-    en la forma que lee `sugerirDeNombre`: la del gasto sale del lector o de la persona, no del reloj del celular).
-    **Pendiente, si lo pide:** la cámara de la compu (con `getUserMedia`), y lo mismo para el comprobante de la cuenta
-    corriente y del cambio de moneda.
-  Lo prueba `herramientas/pruebas/gastos_solapa_foto_test.mjs` (la configuración se hace tardar con `demoraDe` del
-  Supabase de mentira, `app_dom_test.mjs`).
+  - **Un solo botón para subir en el celular** (29/11/2026, lo pidió el usuario mirando cómo lo resuelven Claude y Google Traductor; el 20/11 había
+    un «📷 Sacar una foto» aparte). En «¿De qué son estos comprobantes?», en la barra de una rendición vacía y arriba de la lista de gastos («Subir más») queda
+    **un** botón, «Subir comprobantes» (en la compu, como siempre, «Elegir los archivos»). Qué se abre depende del teléfono (`pedirComprobantes`):
+    - **iPhone y iPad** (`esIOS()`: «iPhone/iPad» en el user agent, o una «Mac» con pantalla táctil, que es el iPad con «sitio de escritorio»): el selector
+      normal del teléfono, que ya ofrece **Fototeca, Tomar foto y Elegir archivo** (y Google Drive en Chrome). Es el menú del sistema: no es nuestro y no se diseña.
+    - **Android y otros táctiles**: **una hoja nuestra** (`#hojaOverlay`, `renderHoja`) con «Sacar una foto» (el campo `#gastosFoto`, `capture`: cámara de atrás,
+      una foto por vez), «Elegir fotos» (`#gastosArchivos` con `accept="image/*"`, varias) y «Archivos y PDF» (el mismo campo con fotos y PDF), más «Cancelar».
+      Por qué una hoja: en Android, con fotos y PDF juntos en `accept`, el selector del sistema **no ofrece la cámara**. La hoja es una ventana accesible como las
+      demás (foco adentro, Tab que no se escapa, Escape y el toque afuera la cierran, el foco vuelve al botón). En «¿De qué son…?» la pregunta **sigue** hasta que
+      se elige cómo subir: cancelar la hoja no la pierde.
+    - **Compu**: el selector de archivos, sin hoja.
+    La foto sacada sigue el mismo camino que cualquier comprobante (huella, miniatura, lector) y la app le pone «Foto AAAA-MM-DD HH.MM.SS.jpg» (sin la fecha en la
+    forma que lee `sugerirDeNombre`: la del gasto sale del lector o de la persona, no del reloj del celular). **Limitación:** esto se probó con teléfonos imitados
+    (pantalla, sistema y toque; `gastos_subir_celular_test.mjs`), no con Safari ni un Android de verdad: lo que sale en pantalla en un iPhone real lo pone el sistema.
+    **Pendiente, si lo pide:** la cámara de la compu (con `getUserMedia`), y lo mismo para el comprobante de la cuenta corriente y del cambio de moneda.
+  Lo prueba `herramientas/pruebas/gastos_solapa_foto_test.mjs` (la solapa; la configuración se hace tardar con `demoraDe` del
+  Supabase de mentira, `app_dom_test.mjs`) y, lo del botón único, `herramientas/pruebas/gastos_subir_celular_test.mjs`.
 
 ### Etapa 4, los PDF de entrega (publicada el 18/11 con el OK del usuario)
 

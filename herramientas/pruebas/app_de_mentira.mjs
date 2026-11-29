@@ -230,10 +230,11 @@ export const abrirNavegador = ({ utf8 = false } = {}) =>
 // Opciones: `cpu` = cuántas veces más lento el procesador (4 = un celular medio; la auditoría mide la carga así),
 // `iniciar` = un texto de JS que corre en la página ANTES de que cargue (para medir desde el primer instante) y
 // `pagina` = otra dirección para la página (por ejemplo, servida por http: desde un archivo local un navegador
-// no deja crear trabajadores, y el lector de comprobantes corre en uno; ver lector_test.mjs).
-export async function entrar(b, email, nombre, { viewport, dark, lang, sinSesion, base: otra, query = "", falla, cpu, iniciar, pagina } = {}) {
+// no deja crear trabajadores, y el lector de comprobantes corre en uno; ver lector_test.mjs), `ua` = el «user agent» del teléfono que se imita (iPhone o Android: la app
+// elige según eso cómo se suben los comprobantes) y `escala` = los píxeles por punto de la pantalla (2 o 3 en los celulares; 1 por defecto).
+export async function entrar(b, email, nombre, { viewport, dark, lang, sinSesion, base: otra, query = "", falla, cpu, iniciar, pagina, ua, escala } = {}) {
   const base = otra || BASE();
-  const p = await b.newPage({ viewport: viewport || { width: 1440, height: 900 }, colorScheme: dark ? "dark" : "light", deviceScaleFactor: 1, hasTouch: !!(viewport && viewport.width < 800), isMobile: !!(viewport && viewport.width < 800) });
+  const p = await b.newPage({ viewport: viewport || { width: 1440, height: 900 }, colorScheme: dark ? "dark" : "light", deviceScaleFactor: escala || 1, userAgent: ua || undefined, hasTouch: !!(viewport && viewport.width < 800), isMobile: !!(viewport && viewport.width < 800) });
   const errores = [];
   p.on("pageerror", e => errores.push(String(e)));
   p.on("console", m => { if(m.type() === "error" && !/ERR_|Failed to load resource|Failed to fetch/.test(m.text())) errores.push(m.text()); });

@@ -157,3 +157,4 @@ workflows_test.mjs 1
 xlsx_test.mjs 1
 zona_horaria_test.mjs 5
 zonas_test.mjs 1
+gastos_subir_celular_test.mjs 30

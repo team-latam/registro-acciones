@@ -9,9 +9,9 @@
    - Adentro de Gastos, en la compu, no estaba el «+» (se había sacado el 18/11
      por taparle botones): vuelve, como en todas las solapas.
    - Para subir un comprobante no había cómo sacar una foto: en Android, con
-     fotos y PDF juntos en el selector, no se ofrece la cámara. Ahora hay un
-     «📷 Sacar una foto» aparte (solo en pantallas táctiles), que abre la cámara
-     y manda la foto por el mismo camino que cualquier comprobante.
+     fotos y PDF juntos en el selector, no se ofrece la cámara. Se sumó un
+     «📷 Sacar una foto» aparte (20/11) y el 29/11 pasó adentro de un único
+     «Subir comprobantes» (ver gastos_subir_celular_test.mjs).
    Con la app de verdad y el Supabase de mentira (app_de_mentira.mjs).
    ====================================================================== */
 import { fileURLToPath as __aRuta } from "node:url";
@@ -140,76 +140,34 @@ const vp = { width: 1280, height: 900 }, celu = { width: 390, height: 844 };
   await p.close();
 }
 
-/* ---------------- La cámara ---------------- */
-const filas = p => p.evaluate(() => (window.__sb.tablas.gastos || []).filter(g => g.archivo_nombre && /^Foto /.test(g.archivo_nombre)).map(g => ({ n: g.archivo_nombre, r: g.rendicion_id, t: g.archivo_tipo, e: g.estado })));
+/* ---------------- La cámara: ya no es un botón aparte (29/11/2026) ----------------
+   El 20/11 se sumó «📷 Sacar una foto» porque, en Android, con fotos y PDF juntos el selector no ofrece la cámara. El 29/11 el usuario pidió UN solo botón: la cámara salió
+   de la fila y vive adentro de «Subir comprobantes» (iPhone: el selector del teléfono; Android: una hoja). Eso se prueba en gastos_subir_celular_test.mjs; acá, que no
+   quede ningún botón de cámara suelto, ni en la compu ni en el celular, y que el campo de la cámara siga en su lugar para la hoja. */
 {
-  // En la compu no hay botón de cámara (el navegador ignoraría `capture`: abriría el mismo selector de archivos).
   const { p, errores } = await entrar(b, ADMIN, PERS[0].name, { viewport: vp, base: datos({ prendido: true }) });
   await p.click('#tabs button[data-view="gastos"]'); await p.waitForSelector(".gastos-view");
   await p.click('[data-action="gastos-destino-abrir"]'); await p.waitForSelector("#gxDestino");
-  eq("en la compu, «¿De qué son…?» no ofrece sacar una foto", await p.$$eval('[data-action="gastos-destino-foto"], [data-action="gastos-foto"]', l => l.length), 0);
+  eq("en la compu, «¿De qué son…?» no tiene botón de cámara", await p.$$eval('[data-action="gastos-destino-foto"], [data-action="gastos-foto"]', l => l.length), 0);
   await p.click('[data-action="gastos-destino-cancelar"]');
   await p.click('[data-action="gastos-abrir-rendicion"][data-id="ren_mvd"]'); await p.waitForTimeout(200);
   eq("…ni arriba de los gastos de una rendición", await p.$$eval('[data-action="gastos-foto"]', l => l.length), 0);
   eq("el selector de archivos sigue igual: varios, fotos y PDF", await p.$eval("#gastosArchivos", e => [e.multiple, e.accept]), [true, "image/*,application/pdf"]);
+  eq("el campo de la cámara sigue: solo imágenes, una por vez, con la cámara de atrás (`capture`)", await p.$eval("#gastosFoto", e => [e.accept, e.multiple, e.getAttribute("capture"), e.type]), ["image/*", false, "environment", "file"]);
   eq("sin errores de página", errores, []);
   await p.close();
 }
 {
   const { p, errores } = await entrar(b, ADMIN, PERS[0].name, { viewport: celu, base: datos({ prendido: true }) });
-  eq("(el celular de la prueba tiene pantalla táctil)", await p.evaluate(() => matchMedia("(pointer: coarse)").matches), true);
-  eq("el campo de la cámara: solo imágenes, una por vez, con la cámara de atrás (`capture`)", await p.$eval("#gastosFoto", e => [e.accept, e.multiple, e.getAttribute("capture"), e.type]), ["image/*", false, "environment", "file"]);
   await p.evaluate(() => document.querySelector('.bn-item[data-action="toggle-more-menu"]').click()); await p.waitForTimeout(150);
   await p.evaluate(() => document.querySelector('.bn-sheet-item[data-view="gastos"]').click()); await p.waitForSelector(".gastos-view"); await p.waitForTimeout(200);
   await p.click('[data-action="gastos-destino-abrir"]'); await p.waitForSelector("#gxDestino");
-  eq("en el celular, «¿De qué son…?» ofrece «📷 Sacar una foto» (apagado hasta elegir de qué son)", await p.$eval('[data-action="gastos-destino-foto"]', e => [e.textContent.trim(), e.disabled]), ["📷 Sacar una foto", true]);
-  await p.selectOption("#gxDestino", "post:p9");
-  eq("elegido el viaje, se prende (como «Elegir los archivos»)", await p.evaluate(() => [document.querySelector('[data-action="gastos-destino-foto"]').disabled, document.querySelector('[data-action="gastos-destino-elegir"]').disabled]), [false, false]);
-  const antes = (await filas(p)).length;
-  const [ch] = await Promise.all([p.waitForEvent("filechooser"), p.click('[data-action="gastos-destino-foto"]')]);
-  eq("toca la cámara: abre el campo de la cámara (no el de archivos): una sola foto", [ch.isMultiple(), await ch.element().evaluate(e => e.id)], [false, "gastosFoto"]);
-  await ch.setFiles({ name: "image.jpg", mimeType: "image/jpeg", buffer: PNG });
-  eq("la foto sube como un comprobante más, en el viaje elegido, por confirmar, con un nombre que dice cuándo se sacó", await hasta(p, () => (window.__sb.tablas.gastos || []).some(g => /^Foto \d{4}-\d{2}-\d{2} \d{2}\.\d{2}\.\d{2}\.jpg$/.test(g.archivo_nombre || ""))), true);
-  const nuevas = await filas(p);
-  eq("…una sola, en Montevideo, como foto, sin confirmar", [nuevas.length - antes, nuevas[nuevas.length - 1] && nuevas[nuevas.length - 1].r, nuevas[nuevas.length - 1] && nuevas[nuevas.length - 1].t, nuevas[nuevas.length - 1] && nuevas[nuevas.length - 1].e], [1, "ren_mvd", "image/jpeg", "borrador"]);
-  await hasta(p, () => !!document.querySelector(".gx-filas-acc"));
-  eq("terminada la subida se ve esa rendición, con «Subir más» y «📷 Sacar una foto» arriba de los gastos", await p.evaluate(() => [...document.querySelectorAll(".gx-filas-acc [data-action]")].map(b => b.textContent.trim())), ["📎 Subir más", "📷 Sacar una foto"]);
-  // Otra foto, desde ahí: va a esa rendición sin volver a preguntar.
-  const [ch2] = await Promise.all([p.waitForEvent("filechooser"), p.click('.gx-filas-acc [data-action="gastos-foto"]')]);
-  await ch2.setFiles({ name: "image.jpg", mimeType: "image/jpeg", buffer: Buffer.concat([PNG, Buffer.from("otra")]) });
-  eq("la segunda foto va a la misma rendición (sin repetirse con la primera)", await hasta(p, () => (window.__sb.tablas.gastos || []).filter(g => /^Foto /.test(g.archivo_nombre || "") && g.rendicion_id === "ren_mvd").length === 2), true);
-  eq("el celular no se corre de costado", await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
-  eq("sin errores de página", errores, []);
-  await p.close();
-}
-{
-  // La misma foto dos veces no se repite (la huella es del contenido, no del nombre) y avisa con el nombre de la foto.
-  const { p, errores } = await entrar(b, ADMIN, PERS[0].name, { viewport: celu, base: datos({ prendido: true }) });
-  await p.evaluate(() => document.querySelector('.bn-item[data-action="toggle-more-menu"]').click()); await p.waitForTimeout(150);
-  await p.evaluate(() => document.querySelector('.bn-sheet-item[data-view="gastos"]').click()); await p.waitForSelector(".gastos-view"); await p.waitForTimeout(200);
+  eq("en el celular, «¿De qué son…?» tiene un solo botón para subir, sin botón de cámara aparte", await p.$$eval(".gx-destino .gx-acciones button", l => l.map(x => x.textContent.trim())), ["Cancelar", "📎 Subir comprobantes"]);
+  await p.click('[data-action="gastos-destino-cancelar"]');
   await p.click('[data-action="gastos-abrir-rendicion"][data-id="ren_mvd"]'); await p.waitForSelector(".gx-filas-acc");
-  for(let i = 0; i < 2; i++){
-    const [ch] = await Promise.all([p.waitForEvent("filechooser"), p.click('.gx-filas-acc [data-action="gastos-foto"]')]);
-    await ch.setFiles({ name: "image.jpg", mimeType: "image/jpeg", buffer: PNG });
-    await hasta(p, () => !document.querySelector(".gx-subida") || !/Subiendo/.test(document.querySelector(".gx-subida").textContent));
-    await p.waitForTimeout(400);
-  }
-  eq("la misma foto dos veces queda una sola vez", (await filas(p)).length, 1);
-  eq("sin errores de página", errores, []);
+  eq("…y arriba de los gastos, solo «Subir más»", await p.$$eval(".gx-filas-acc [data-action]", l => l.map(x => x.textContent.trim())), ["📎 Subir más"]);
+  eq("el celular no se corre de costado, sin errores de página", [await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), errores], [true, []]);
   await p.close();
-}
-{
-  // Los cuatro idiomas: el botón dice lo mismo que «Subir comprobantes» en su idioma (y el hebreo, de derecha a izquierda).
-  for(const [lang, texto] of [["es", "📷 Sacar una foto"], ["en", "📷 Take a photo"], ["pt", "📷 Tirar uma foto"], ["he", "📷 צילום קבלה"]]){
-    const { p, errores } = await entrar(b, ADMIN, PERS[0].name, { viewport: celu, lang, base: datos({ prendido: true }) });
-    await p.evaluate(() => document.querySelector('.bn-item[data-action="toggle-more-menu"]').click()); await p.waitForTimeout(150);
-    await p.evaluate(() => document.querySelector('.bn-sheet-item[data-view="gastos"]').click()); await p.waitForSelector(".gastos-view"); await p.waitForTimeout(200);
-    await p.click('[data-action="gastos-destino-abrir"]'); await p.waitForSelector("#gxDestino");
-    eq(`idioma ${lang}: el botón de la cámara`, await p.$eval('[data-action="gastos-destino-foto"]', e => e.textContent.trim()), texto);
-    eq(`idioma ${lang}: sin correrse de costado`, await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
-    eq(`idioma ${lang}: sin errores de página`, errores, []);
-    await p.close();
-  }
 }
 
 await b.close();

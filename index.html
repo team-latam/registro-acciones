@@ -1192,6 +1192,19 @@
   .gx-vnombre-form{ display:flex; flex-direction:column; gap:8px; }
   .gx-vnombre-abrir{ align-self:flex-start; }
   .gx-modal-viaje{ max-width:540px; }
+  /* «Subir comprobantes» en Android: una hoja que sube desde abajo (el selector de archivos de Android no ofrece la cámara si acepta PDF). Más específico que .modal
+     (que viene después en la hoja de estilos) para ganarle el margen, el alto y el borde. */
+  .modal-overlay.gx-hoja-overlay{ align-items:flex-end; padding:0; }
+  .modal.gx-hoja{ display:block; max-width:520px; margin:0 auto; border-radius:var(--radius-lg) var(--radius-lg) 0 0; padding:12px 16px max(16px, env(safe-area-inset-bottom));
+    max-height:calc(var(--vvh, 100dvh) - 8px); overflow-y:auto; overscroll-behavior:contain; }
+  .gx-hoja-asa{ width:42px; height:5px; border-radius:3px; background:var(--border); margin:0 auto 12px; }
+  .gx-hoja h2{ margin:0 0 6px; font-size:17px; }
+  .gx-hoja-fila{ display:flex; align-items:center; gap:14px; width:100%; min-height:56px; padding:12px 4px; border:0; border-top:1px solid var(--border); background:none; color:var(--text); font:inherit; text-align:start; cursor:pointer; }
+  .gx-hoja-ico{ flex:none; width:30px; text-align:center; font-size:22px; }
+  .gx-hoja-txt{ min-width:0; overflow-wrap:anywhere; }
+  .gx-hoja-txt b{ display:block; font-size:16px; font-weight:700; }
+  .gx-hoja-txt small{ display:block; margin-top:2px; color:var(--text-muted); font-size:12.5px; font-weight:600; }
+  .gx-hoja > #hojaBody > .btn-secondary{ width:100%; margin-top:10px; min-height:46px; }
   /* Con muchas actividades la ventana no crece: el título y los botones quedan fijos y solo la lista se desliza (con 20 actividades se salía de la ventana). */
   #viajeBody{ display:flex; flex-direction:column; min-height:0; flex:1 1 auto; }
   #viajeBody > :not(.gx-vopts){ flex:none; }
@@ -1312,13 +1325,11 @@
   .gx-destino > .gx-campo{ flex:1 1 280px; min-width:0; }
   .gx-destino > .gx-acciones{ flex:0 1 auto; max-width:100%; margin:0; margin-inline-start:auto; }
   .gx-destino > .gx-acciones > button{ white-space:nowrap; }
-  /* En el celular los botones bajan debajo de la lista pero en UNA sola fila (Cancelar, Sacar una foto, Elegir los archivos), repartiéndose el ancho; si la pantalla es tan
-     angosta que ni así entran, pasan a una segunda fila en vez de cortarse. */
+  /* En el celular los botones bajan debajo de la lista pero en UNA sola fila (Cancelar y Subir comprobantes), repartiéndose el ancho; si la pantalla es tan angosta que
+     ni así entran, pasan a una segunda fila en vez de cortarse. */
   @media (max-width:560px){
     .gx-destino > .gx-acciones{ flex:1 1 100%; margin-inline-start:0; gap:6px; flex-wrap:wrap; justify-content:stretch; }
     .gx-destino > .gx-acciones > button{ flex:1 1 auto; padding-inline:10px; font-size:13px; }
-    .gx-destino [data-corto] > .gx-t-largo{ display:none; }
-    .gx-destino [data-corto]::after{ content:attr(data-corto); }
   }
   /* La casilla, en su columna a la izquierda (sin la palabra: se entiende); lo abierto queda debajo, alineado
      con el resumen (lo pidió el usuario el 15/11). «Marcar todos», arriba, en la misma columna. */
@@ -5598,6 +5609,13 @@
 <div class="modal-overlay" id="viajeOverlay" hidden>
   <div class="modal modal-wrap gx-modal-viaje" role="dialog" aria-modal="true" aria-labelledby="viajeTitle">
     <div id="viajeBody"></div>
+  </div>
+</div>
+<!-- «Subir comprobantes» en un celular o tablet que no es de Apple (29/11/2026): la hoja con foto / fotos / archivos y PDF. En iPhone y iPad no hace falta:
+     el selector del propio teléfono ya trae la fototeca, la cámara y los archivos. -->
+<div class="modal-overlay gx-hoja-overlay" id="hojaOverlay" hidden>
+  <div class="modal modal-wrap gx-hoja" role="dialog" aria-modal="true" aria-labelledby="hojaTitle">
+    <div id="hojaBody"></div>
   </div>
 </div>
 <!-- Un gasto (27-gastos.sql): el comprobante y sus datos para confirmar o corregir. -->
@@ -25820,10 +25838,12 @@ let gastosViaje = null;                 // «Sumar otro destino al viaje» (la v
 let gastosViajeNombre = null;           // cambiar el nombre del viaje a mano: { rid, valor, guardando, error }
 let gastosVistaDestino = "aparte";      // «Por destino»: «aparte» (lo compartido en su línea) o «repartido» (en partes iguales entre los destinos)
 let viajeReturnFocus = null;
+let hojaSubida = null, hojaReturnFocus = null;   // la hoja «Subir comprobantes» de Android: { destino, alElegir }
 let gastosSel = null;                   // lo elegido con las casillas (siempre a la vista desde el 18/11): { rid, ids: Set, borrando }; rid = la rendición, "sin" o "todas" (la lista agrupada)
 let gastosHist = { desde: "", hasta: "", estado: "", persona: "", abiertas: new Set() };   // la lista agrupada: los filtros y las rendiciones desplegadas
 const gastoOverlay = document.getElementById("gastoOverlay");
 const viajeOverlay = document.getElementById("viajeOverlay"), viajeBody = document.getElementById("viajeBody");
+const hojaOverlay = document.getElementById("hojaOverlay"), hojaBody = document.getElementById("hojaBody");
 const gastosArchivosInput = document.getElementById("gastosArchivos");
 const gastosFotoInput = document.getElementById("gastosFoto");
 const gastosMovArchivoInput = document.getElementById("gastosMovArchivo");
@@ -26100,6 +26120,7 @@ function cortarGastos(){
   gastosViajeNombre = null; gastosVistaDestino = "aparte";
   if(gastoOverlay && !gastoOverlay.hidden) cerrarGasto(true);
   if(viajeOverlay && !viajeOverlay.hidden) cerrarViaje(true);
+  if(hojaOverlay && !hojaOverlay.hidden) cerrarHoja(true);
 }
 const gxNum = v => v === null || v === undefined || v === "" ? null : Number(v);
 function armarGastos(d){
@@ -27988,9 +28009,11 @@ async function huellaDe(buf){
   return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, "0")).join("");
 }
 // `destino`: el id de una rendición, o { vinculo } (se abre al subir), o null (sin vincular).
-function elegirComprobantes(destino){
+const ACEPTA_COMPROBANTES = "image/*,application/pdf";
+function elegirComprobantes(destino, acepta){
   if(gastosSubida && gastosSubida.corriendo) return;
   gastosSubidaDestino = destino || null;
+  gastosArchivosInput.accept = acepta || ACEPTA_COMPROBANTES;
   gastosArchivosInput.value = "";
   gastosArchivosInput.click();
 }
@@ -27998,6 +28021,37 @@ function elegirComprobantes(destino){
 // celular y la foto sigue el mismo camino que cualquier comprobante. Solo se ofrece donde hay cámara a mano (pantalla
 // táctil): en una compu el navegador ignora `capture` y abriría el selector de archivos, que ya está en «Subir».
 const puedeSacarFoto = () => { try{ return !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches); }catch(e){ return false; } };
+// UN solo botón «Subir comprobantes» en el celular (29/11/2026, lo pidió el usuario mirando cómo lo resuelven Claude y Google Traductor). En iPhone y iPad abre directo el
+// selector del teléfono, que ya ofrece Fototeca, Tomar foto y Elegir archivo (y Google Drive en Chrome). En Android ese selector NO ofrece la cámara cuando acepta PDF (por eso
+// había un botón aparte): ahí se abre la hoja de abajo, con Sacar una foto, Elegir fotos y Archivos y PDF. En la compu, como siempre, el selector de archivos.
+const esIOS = () => { try{ return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); }catch(e){ return false; } };
+const conHojaDeSubida = () => puedeSacarFoto() && !esIOS();
+// `alElegir`: lo que hay que hacer en cuanto se elige cómo subir (cerrar «¿De qué son…?»); con la hoja, recién ahí: si se la cancela, la pregunta sigue en pantalla.
+function pedirComprobantes(destino, desde, alElegir){
+  if(gastosSubida && gastosSubida.corriendo) return;
+  if(!conHojaDeSubida()){ elegirComprobantes(destino); if(alElegir) alElegir(); return; }
+  hojaSubida = { destino: destino || null, alElegir: alElegir || null };
+  hojaReturnFocus = desde || document.activeElement;
+  renderHoja();
+  hojaOverlay.hidden = false;
+  enfocarComo(hojaBody.querySelector(".gx-hoja-fila"), hojaReturnFocus);
+}
+function cerrarHoja(sinFoco){
+  hojaOverlay.hidden = true;
+  hojaSubida = null;
+  const rf = hojaReturnFocus; hojaReturnFocus = null;
+  if(sinFoco) return;
+  if(rf && rf.isConnected) enfocarComo(rf, rf);
+}
+function renderHoja(){
+  const fila = (que, ico, titulo, sub) => `<button type="button" class="gx-hoja-fila" data-action="hoja-elegir" data-que="${que}"><span class="gx-hoja-ico" aria-hidden="true">${ico}</span><span class="gx-hoja-txt"><b>${titulo}</b><small>${sub}</small></span></button>`;
+  hojaBody.innerHTML = `<div class="gx-hoja-asa" aria-hidden="true"></div>
+    <h2 id="hojaTitle">${t("Subir comprobantes","Upload receipts","Enviar comprovantes","העלאת קבלות")}</h2>
+    ${fila("foto", "📷", t("Sacar una foto","Take a photo","Tirar uma foto","צילום קבלה"), t("Abre la cámara","Opens the camera","Abre a câmera","פותח את המצלמה"))}
+    ${fila("fotos", "🖼️", t("Elegir fotos","Choose photos","Escolher fotos","בחירת תמונות"), t("De la galería, una o varias","From your gallery, one or several","Da galeria, uma ou várias","מהגלריה, אחת או כמה"))}
+    ${fila("archivos", "📄", t("Archivos y PDF","Files and PDFs","Arquivos e PDF","קבצים ו-PDF"), t("De Drive o de tus archivos","From Drive or your files","Do Drive ou dos seus arquivos","מ-Drive או מהקבצים שלכם"))}
+    <button type="button" class="btn-secondary" data-action="hoja-cerrar">${t("Cancelar","Cancel","Cancelar","ביטול")}</button>`;
+}
 function sacarFotoDeComprobante(destino){
   if(gastosSubida && gastosSubida.corriendo) return;
   gastosSubidaDestino = destino || null;
@@ -28013,14 +28067,6 @@ function nombreDeFoto(f){
   const nombre = `Foto ${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}.${p2(d.getMinutes())}.${p2(d.getSeconds())}.${ext}`;
   try{ return new File([f], nombre, { type: f.type, lastModified: f.lastModified }); }catch(e){ return f; }
 }
-// `corto`: un nombre más corto para donde no hay lugar (en el celular, «¿De qué son estos comprobantes?» pone los tres botones en una fila): el texto largo se esconde
-// con CSS y el corto sale de data-corto; el nombre accesible sigue siendo el largo.
-const botonDeFoto = (clase, accion, extra, corto) => {
-  if(!puedeSacarFoto()) return "";
-  const largo = t("Sacar una foto","Take a photo","Tirar uma foto","צילום קבלה");
-  return corto ? `<button type="button" class="${clase}" data-action="${accion}" data-corto="${esc(corto)}" aria-label="${esc(largo)}"${extra || ""}>📷 <span class="gx-t-largo">${largo}</span></button>`
-    : `<button type="button" class="${clase}" data-action="${accion}"${extra || ""}>📷 ${largo}</button>`;
-};
 // Uno por uno: primero la fila (la base deja subir a la carpeta de un gasto
 // que ya es tuyo), después el archivo y al final su ruta. Si el archivo no
 // sube, la fila se borra: no queda un gasto sin comprobante a medias.
@@ -28683,8 +28729,7 @@ function renderDestinoDeSubida(){
         <select id="gxDestino" class="gx-elige"><option value="-"${D.vinculo === "-" ? " selected" : ""} disabled>${esc(t("Elegí…","Pick…","Escolha…","בחרו…"))}</option>${opcionesDeVinculo({ fecha: todayISO() }, D.vinculo === "-" ? "-" : D.vinculo).replace(esc(t("Sin vincular (la asigno después)","Not linked yet (I'll assign it later)","Sem vínculo (atribuo depois)","לא משויך (אשייך אחר כך)")), esc(t("Todavía no sé (quedan sin vincular)","I don't know yet (they stay unlinked)","Ainda não sei (ficam sem vínculo)","עוד לא יודע/ת (יישארו לא משויכות)")))}</select></label>
       <div class="gx-acciones gx-acciones-chicas">
         <button type="button" class="btn-secondary" data-action="gastos-destino-cancelar">${t("Cancelar","Cancel","Cancelar","ביטול")}</button>
-        ${botonDeFoto("btn-secondary", "gastos-destino-foto", D.vinculo === "-" ? " disabled" : "", t("Foto","Photo","Foto","צילום"))}
-        <button type="button" class="btn-primary" data-action="gastos-destino-elegir" data-corto="${esc(t("Archivos","Files","Arquivos","קבצים"))}" aria-label="${esc(t("Elegir los archivos","Choose the files","Escolher os arquivos","בחירת הקבצים"))}" ${D.vinculo === "-" ? "disabled" : ""}>📎 <span class="gx-t-largo">${t("Elegir los archivos","Choose the files","Escolher os arquivos","בחירת הקבצים")}</span></button>
+        <button type="button" class="btn-primary" data-action="gastos-destino-elegir" ${D.vinculo === "-" ? "disabled" : ""}>📎 ${puedeSacarFoto() ? t("Subir comprobantes","Upload receipts","Enviar comprovantes","העלאת קבלות") : t("Elegir los archivos","Choose the files","Escolher os arquivos","בחירת הקבצים")}</button>
       </div>
     </section>`;
 }
@@ -29271,13 +29316,11 @@ function barraDeRendicion(r, gs, comoAdmin){
     `<button type="button" class="btn-primary" data-action="gasto-abrir" data-id="${esc(obs[0].id)}">${obs.length === 1 ? t("Ver el gasto observado","See the flagged expense","Ver a despesa observada","לצפייה בהוצאה עם ההערה") : t("Ver el primero","See the first one","Ver a primeira","לצפייה בראשונה")}</button>`);
   if(!gs.length && !Object.keys(r.totalManual || {}).length) return barraDePaso("neutro", t("Subí los comprobantes","Upload the receipts","Envie os comprovantes","העלו את הקבלות"), "",
     `<button type="button" class="btn-primary gx-subir-aca" data-action="gastos-subir" data-id="${esc(r.id)}">📎 ${t("Subir comprobantes","Upload receipts","Enviar comprovantes","העלאת קבלות")}</button>
-     ${botonDeFoto("btn-secondary", "gastos-foto", ` data-id="${esc(r.id)}"`)}
      <button type="button" class="gx-link" data-action="gastos-total-abrir" data-id="${esc(r.id)}">${t("o anotar solo el total","or enter just the total","ou anotar só o total","או לרשום רק את הסכום")}</button>`);
   // Recién reabierta: todo lo que tiene ya está aprobado. Si falta algo, se sube; si al final no había nada que
   // sumar, se vuelve a mandar desde acá, con el mismo botón de siempre (lo pidió el usuario el 18/11).
   if(gs.length && gs.every(g => g.estado === "aprobado")) return barraDePaso("neutro", t("Reabierta: sumá lo que faltaba o volvé a mandarla","Reopened: add what was missing or send it again","Reaberta: some o que faltava ou mande de novo","נפתח מחדש: הוסיפו את מה שחסר או שלחו שוב"), "",
     `<button type="button" class="btn-secondary gx-subir-aca" data-action="gastos-subir" data-id="${esc(r.id)}">📎 ${t("Subir comprobantes","Upload receipts","Enviar comprovantes","העלאת קבלות")}</button>
-     ${botonDeFoto("btn-secondary", "gastos-foto", ` data-id="${esc(r.id)}"`)}
      <button type="button" class="btn-primary" data-action="gastos-enviar" data-id="${esc(r.id)}" ${gastosOcupado ? "disabled" : ""}>${gastosOcupado ? t("Mandando…","Sending…","Enviando…","שולח…") : t("Volver a mandar la rendición","Send the report again","Mandar a prestação de novo","שליחה חוזרת של הדוח")}</button>`);
   if(faltan) return barraDePaso("aviso", textoFaltan(faltan),
     "", botonRevisar(r.id));
@@ -29288,7 +29331,7 @@ function barraDeRendicion(r, gs, comoAdmin){
 }
 // Arriba de la lista: cuántos gastos son, y lo de menos uso como links (subir más, seleccionar varios).
 function cabeceraDeFilas(rid, n, subir, titulo){
-  const links = subir ? `<button type="button" class="gx-link gx-subir-aca" data-action="gastos-subir" data-id="${esc(rid)}">📎 ${t("Subir más","Upload more","Enviar mais","העלאת עוד")}</button>${botonDeFoto("gx-link gx-subir-aca", "gastos-foto", ` data-id="${esc(rid)}"`)}` : "";
+  const links = subir ? `<button type="button" class="gx-link gx-subir-aca" data-action="gastos-subir" data-id="${esc(rid)}">📎 ${t("Subir más","Upload more","Enviar mais","העלאת עוד")}</button>` : "";
   return `<div class="gx-filas-cab"><h3 class="admin-h3 gx-filas-tit">${titulo || (n === 1 ? t("1 gasto","1 expense","1 despesa","הוצאה אחת") : t("{n} gastos","{n} expenses","{n} despesas","{n} הוצאות",{ n }))}</h3>${links ? `<div class="gx-filas-acc">${links}</div>` : ""}</div>`;
 }
 // La lista de gastos de una rendición. Si se reabrió (18/11), arriba lo nuevo o corregido —lo único que se revisa— y
@@ -30979,8 +31022,17 @@ async function prenderGastos(prendido){
 // ---- Los clics ----
 const GASTOS_ACCIONES = {
   "gastos-seccion": async el => { if(!await soltarLista()) return; gastosSeccion = el.dataset.key; gastosAbierta = null; gastosTotal = null; gastosLista = null; gastosListaAviso = ""; render(); scrollToTop(); },
-  "gastos-subir": async el => { elegirComprobantes(el.dataset.id || (gastosAbierta && gastosAbierta !== "sin" ? gastosAbierta : null)); },
-  "gastos-foto": async el => { sacarFotoDeComprobante(el.dataset.id || (gastosAbierta && gastosAbierta !== "sin" ? gastosAbierta : null)); },
+  "gastos-subir": async el => { pedirComprobantes(el.dataset.id || (gastosAbierta && gastosAbierta !== "sin" ? gastosAbierta : null), el); },
+  // La hoja de Android: el selector se abre en el mismo toque (si no, el navegador lo frena) y recién ahí se cierra la hoja.
+  "hoja-elegir": async el => {
+    const H = hojaSubida; if(!H) return;
+    const que = el.dataset.que, luego = H.alElegir;
+    if(que === "foto") sacarFotoDeComprobante(H.destino);
+    else elegirComprobantes(H.destino, que === "fotos" ? "image/*" : null);
+    cerrarHoja(true);
+    if(luego) luego();
+  },
+  "hoja-cerrar": async () => { cerrarHoja(); },
   "gastos-rendicion-quitar": async el => quitarRendicion(el.dataset.id),
   "gastos-rendicion-borrar": async el => borrarRendicionEntera(el.dataset.id),
   // Desplegar o plegar una rendición de la lista agrupada (el foco queda en su tarjeta).
@@ -31019,8 +31071,7 @@ const GASTOS_ACCIONES = {
   "gastos-destino-abrir": async () => { gastosDestino = { vinculo: "-" }; render(); const x = document.getElementById("gxDestino"); if(x) x.focus(); },
   "gastos-destino-cancelar": async () => { gastosDestino = null; render(); const x = document.querySelector('[data-action="gastos-destino-abrir"]'); if(x) x.focus(); },
   // El selector de archivos se abre en el mismo toque (si no, el navegador lo frena); la rendición se abre al subir.
-  "gastos-destino-elegir": async () => { const D = gastosDestino; if(!D || D.vinculo === "-") return; elegirComprobantes({ vinculo: D.vinculo }); gastosDestino = null; render(); },
-  "gastos-destino-foto": async () => { const D = gastosDestino; if(!D || D.vinculo === "-") return; sacarFotoDeComprobante({ vinculo: D.vinculo }); gastosDestino = null; render(); },
+  "gastos-destino-elegir": async el => { const D = gastosDestino; if(!D || D.vinculo === "-") return; pedirComprobantes({ vinculo: D.vinculo }, el, () => { gastosDestino = null; render(); }); },
   "gastos-subida-cerrar": async () => { gastosSubida = null; if(lectorEstado && !lectorEstado.corriendo) lectorEstado = null; render(); },
   "gastos-abrir-rendicion": async el => { gastosAbierta = el.dataset.id; gastosTotal = null; gastosLista = null; gastosListaAviso = ""; render(); scrollToTop(); },
   "gastos-volver": async () => { if(!await soltarLista()) return; const id = gastosAbierta; gastosAbierta = null; gastosTotal = null; gastosLista = null; gastosListaAviso = ""; gastosSel = null; render();
@@ -31239,7 +31290,7 @@ function gastosAlEscribir(el, evento){
     return true;
   }
   if(el.id === "gxListaDestino" && gastosLista){ gastosLista.destino = el.value; return true; }
-  if(el.id === "gxDestino" && gastosDestino){ gastosDestino.vinculo = el.value; document.querySelectorAll('[data-action="gastos-destino-elegir"], [data-action="gastos-destino-foto"]').forEach(b => { b.disabled = el.value === "-"; }); return true; }
+  if(el.id === "gxDestino" && gastosDestino){ gastosDestino.vinculo = el.value; document.querySelectorAll('[data-action="gastos-destino-elegir"]').forEach(b => { b.disabled = el.value === "-"; }); return true; }
   if(el.dataset.gtotal && gastosTotal){
     const [i, campo] = el.dataset.gtotal.split(":");
     const f = gastosTotal.filas[Number(i)];
@@ -33059,6 +33110,7 @@ document.addEventListener("keydown", e=>{
   if(!agendaOverlay.hidden){ agendaVolver(); return; }
   if(!presOverlay.hidden){ cerrarPresentacion(); return; }
   if(!problemaOverlay.hidden){ cerrarProblema(); return; }
+  if(!hojaOverlay.hidden){ cerrarHoja(); return; }
   if(!viajeOverlay.hidden){ cerrarViaje(); return; }
   if(!gastoOverlay.hidden){ pedirCerrarGasto(); return; }
   if(!cumpleOverlay.hidden){ closeCumple(); return; }
@@ -33196,6 +33248,8 @@ trapTabWithin(problemaOverlay);
 trapTabWithin(gastoOverlay);
 trapTabWithin(viajeOverlay);
 viajeOverlay.addEventListener("click", e => { if(e.target === viajeOverlay) cerrarViaje(); });
+trapTabWithin(hojaOverlay);
+hojaOverlay.addEventListener("click", e => { if(e.target === hojaOverlay) cerrarHoja(); });
 trapTabWithin(presOverlay);
 trapTabWithin(fichaPostOverlay);
 trapTabWithin(confirmOverlay);
