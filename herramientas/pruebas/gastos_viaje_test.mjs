@@ -332,6 +332,22 @@ const b = await abrirNavegador();
   await p.close();
 }
 
+/* ----- «¿De qué son estos comprobantes?»: la lista y los botones en la misma línea cuando hay lugar (lo pidió el usuario el 29/11) ----- */
+for(const [nombre, opc, enLinea] of [["compu", { viewport: { width: 1280, height: 700 } }, true], ["compu ancha", { viewport: { width: 1600, height: 800 } }, true], ["hebreo", { viewport: { width: 1280, height: 700 }, lang: "he" }, true],
+    ["celular", { viewport: { width: 390, height: 800 } }, false], ["celular angosto", { viewport: { width: 340, height: 700 } }, false]]){
+  const { p, errores } = await entrar(b, ADMIN, "Benny Rosenthal", { base: base(), ...opc });
+  await tab(p, "gastos"); await p.waitForSelector(".gastos-view");
+  await p.evaluate(() => document.querySelector('[data-action="gastos-destino-abrir"]').click()); await p.waitForSelector("#gxDestino"); await p.waitForTimeout(400);
+  const m = await p.evaluate(() => {
+    const caja = document.querySelector(".gx-destino").getBoundingClientRect(), s = document.getElementById("gxDestino").getBoundingClientRect(), bs = [...document.querySelectorAll(".gx-destino .gx-acciones button")].map(x => x.getBoundingClientRect());
+    return { botones: bs.length, mismaLinea: bs.every(r => r.top < s.bottom - 2 && r.bottom > s.top + 2), mismaAltura: bs.every(r => Math.abs(r.bottom - s.bottom) <= 3 && Math.abs(r.top - s.top) <= 4),
+      debajo: bs.every(r => r.top >= s.bottom - 1), adentro: bs.every(r => r.left >= caja.left - 1 && r.right <= caja.right + 1) && s.left >= caja.left - 1 && s.right <= caja.right + 1, sinDesborde: document.documentElement.scrollWidth <= innerWidth + 1 };
+  });
+  eq("cuadro de comprobantes, " + nombre + (enLinea ? ": la lista y los botones en la misma línea y a la misma altura" : ": no entran al lado, los botones bajan debajo de la lista"), enLinea ? [m.mismaLinea, m.mismaAltura] : [m.debajo, !m.mismaLinea], [true, true]);
+  eq("cuadro de comprobantes, " + nombre + ": nada se sale del cuadro ni de la pantalla", [m.botones >= 2, m.adentro, m.sinDesborde, errores], [true, true, true, []]);
+  await p.close();
+}
+
 /* ----- Con muchas actividades: se ven las 8 más cercanas, se busca por nombre y la lista se desliza dentro de la ventana ----- */
 for(const [nombre, vp] of [["compu", { width: 1440, height: 900 }], ["celular", { width: 390, height: 844 }], ["compu baja", { width: 1280, height: 600 }]]){
   const muchas = b => { for(let i = 1; i <= 22; i++) b.posts.push(post({ id: "m" + i, title: "Actividad número " + i + " con un título algo largo para ver cómo se corta", start: "2026-10-" + String(i).padStart(2, "0"), end: "2026-10-" + String(i).padStart(2, "0"), a: 0 })); };

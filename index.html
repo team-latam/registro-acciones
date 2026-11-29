@@ -1305,6 +1305,13 @@
   .gx-destino{ padding:14px 16px; margin-bottom:14px; }
   .gx-destino .setting-sub{ margin:4px 0 10px; }
   .gx-destino .gx-campo{ max-width:520px; }
+  /* «¿De qué son estos comprobantes?»: la lista y los botones en la misma línea (a la misma altura) cuando hay lugar; en una pantalla angosta (los botones no entran
+     al lado), los botones bajan debajo de la lista, como antes. Lo pidió el usuario el 29/11/2026. */
+  .gx-destino{ display:flex; flex-wrap:wrap; align-items:flex-end; gap:8px 14px; }
+  .gx-destino > h3, .gx-destino > .setting-sub{ flex:0 0 100%; }
+  .gx-destino > .gx-campo{ flex:1 1 280px; min-width:0; }
+  .gx-destino > .gx-acciones{ flex:0 1 auto; max-width:100%; margin:0; margin-inline-start:auto; }
+  .gx-destino > .gx-acciones > button{ white-space:nowrap; }
   /* La casilla, en su columna a la izquierda (sin la palabra: se entiende); lo abierto queda debajo, alineado
      con el resumen (lo pidió el usuario el 15/11). «Marcar todos», arriba, en la misma columna. */
   .gx-lcab{ display:flex; align-items:center; gap:4px; min-height:60px; padding:6px 6px 6px 0; }
