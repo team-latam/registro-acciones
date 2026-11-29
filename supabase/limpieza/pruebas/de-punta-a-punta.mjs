@@ -71,6 +71,23 @@ const estado = (extra = {}) => ({ estado: { total: 120, huerfanos: ["posts/p1/im
   eq("y lo dice", r.texto.includes("No había nada que limpiar"), true);
 }
 
+/* ---------- Qué son los archivos que sobran (sin listarlos todos) ---------- */
+{
+  // 30 comprobantes del 15/11 a la tarde (hora de Argentina), 11 del 16/11 y una foto de un posteo sin fecha en el nombre: 42 de 100, más de lo que deja pasar el tope, así que frena y
+  // el resumen los cuenta por carpeta y por día.
+  const del15 = Array.from({ length: 30 }, (_, i) => `gastos/g${i}/comprobante_${Date.UTC(2026, 10, 15, 16, 5) + i}.pdf`);
+  const del16 = Array.from({ length: 11 }, (_, i) => `gastos/h${i}/comprobante_${Date.UTC(2026, 10, 16, 15, 0) + i}.min.jpg`);
+  const mezcla = [...del15, ...del16, "posts/p1/img1_1.jpg"];
+  const r = await correr({}, estado({ total: 100, huerfanos: mezcla }));
+  eq("al frenar, no mueve nada y el resumen cuenta los archivos por carpeta", [r.movidas, r.texto.includes("Por carpeta: gastos: 41 · posts: 1")], [[], true]);
+  eq("…y por día de subida, en hora de Argentina (un archivo sin fecha en el nombre se cuenta aparte)", r.texto.includes("Por día de subida (hora de Argentina): 2026-11-15: 30 · 2026-11-16: 11 · sin fecha en el nombre: 1"), true);
+  const seco = await correr({ EN_SECO: "1", SIN_TOPE: "1" }, estado({ total: 100, huerfanos: mezcla }));
+  eq("en seco con «sin tope»: dice cuántos se moverían y cómo son, sin mover nada", [seco.movidas, seco.texto.includes("Se moverían a papelera/"), seco.texto.includes("(42)"), seco.texto.includes("Por carpeta: gastos: 41 · posts: 1")], [[], true, true, true]);
+  const borde = await correr({ EN_SECO: "1" }, estado({ total: 20, huerfanos: [`gastos/z/comprobante_${Date.UTC(2026, 10, 16, 2, 30)}.pdf`, `gastos/y/comprobante_${Date.UTC(2026, 10, 16, 3, 30)}.pdf`] }));
+  eq("las 02:30 UTC son las 23:30 del día anterior en Argentina; las 03:30 UTC, ya del día siguiente", borde.texto.includes("Por día de subida (hora de Argentina): 2026-11-15: 1 · 2026-11-16: 1"), true);
+  eq("y el resumen no aparece si no hay nada que limpiar", (await correr({}, { estado: { total: 50, huerfanos: [], vencidos: [], restaurar: [] } })).texto.includes("Por carpeta"), false);
+}
+
 /* ---------- Cuándo no toca nada ---------- */
 {
   const r = await correr({ EN_SECO: "1" }, estado());

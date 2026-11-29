@@ -69,6 +69,22 @@ async function pedir(camino, metodo = "GET", cuerpo){
 const mover = (desde, hasta) => pedir("/storage/v1/object/move", "POST",
   { bucketId: "adjuntos", sourceKey: desde, destinationKey: hasta });
 
+// Para reconocer de qué son los archivos sin listar todos los nombres (el registro de esta corrida es público): cuántos hay por carpeta y, de los que llevan en el
+// nombre la hora en que se subieron (comprobante_1794758707750.pdf), cuántos son de cada día (hora de Argentina). Así se ve, por ejemplo, que son de los días de las
+// pruebas y no de ayer.
+function resumen(lista){
+  const porCarpeta = {}, porDia = {};
+  let sinFecha = 0;
+  for(const nombre of lista){
+    const carpeta = String(nombre).split("/")[0] || "(raíz)";
+    porCarpeta[carpeta] = (porCarpeta[carpeta] || 0) + 1;
+    const ms = /_(\d{13})\./.exec(String(nombre));
+    if(ms){ const dia = new Date(Number(ms[1]) - 3 * 3600e3).toISOString().slice(0, 10); porDia[dia] = (porDia[dia] || 0) + 1; }
+    else sinFecha++;
+  }
+  const linea = o => Object.keys(o).sort().map(k => `${k}: ${o[k]}`).join(" · ");
+  return [`Por carpeta: ${linea(porCarpeta)}`, Object.keys(porDia).length ? `Por día de subida (hora de Argentina): ${linea(porDia)}${sinFecha ? ` · sin fecha en el nombre: ${sinFecha}` : ""}` : ""].filter(Boolean).join("\n");
+}
 const muestra = (lista, cuantos = 20) => lista.slice(0, cuantos).map(n => `  - ${n}`).join("\n")
   + (lista.length > cuantos ? `\n  - … y ${lista.length - cuantos} más` : "");
 
@@ -115,13 +131,14 @@ async function main(){
     console.log(`Habría que mover ${huerfanos.length} de ${total} archivos, y el tope es ${tope}. Eso no es limpieza: es casi`
       + ` seguro una cuenta que salió mal (una columna nueva con adjuntos, una tabla que se vació).`
       + ` Si la lista está bien, se corre a mano con «sin tope».\n`);
+    console.log(resumen(huerfanos) + "\n");
     console.log(muestra(huerfanos, 30));
     process.exitCode = 1;
     return { movidos: 0, borrados: 0, frenado: true, fallas };
   }
 
   if(cfg.seco){
-    if(huerfanos.length) console.log(`\nSe moverían a papelera/${hoy}/:\n${muestra(huerfanos)}`);
+    if(huerfanos.length) console.log(`\nSe moverían a papelera/${hoy}/ (${huerfanos.length}):\n${resumen(huerfanos)}\n${muestra(huerfanos)}`);
     if(vencidos.length) console.log(`\nSe borrarían de la papelera:\n${muestra(vencidos)}`);
     console.log(`\n(En seco: no se movió ni se borró nada.)`);
     return { movidos: 0, borrados: 0, fallas };
