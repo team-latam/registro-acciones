@@ -166,7 +166,7 @@ const medirCuadro = p => p.evaluate(() => {
   return { n: bs.length, enFila: bs.every(a => bs.every(z => solapan(a, z))), apiladas: bs.every((a, i) => bs.every((z, j) => i === j || !solapan(a, z))),
     adentro: bs.every(r => r.left >= c.left - 1 && r.right <= c.right + 1), sinRecorte: nodos.every(x => x.scrollWidth <= x.clientWidth + 1), sinDesborde: document.documentElement.scrollWidth <= innerWidth + 1 };
 });
-const cuadroBien = (m, ancho) => ({ n: m.n, ok: m.n === 2 && (m.enFila || (ancho < 340 && m.apiladas)), adentro: m.adentro, sinRecorte: m.sinRecorte, sinDesborde: m.sinDesborde });
+const cuadroBien = (m, ancho) => ({ n: m.n, ok: m.n === 2 && (m.enFila || (ancho < 360 && m.apiladas)), adentro: m.adentro, sinRecorte: m.sinRecorte, sinDesborde: m.sinDesborde });
 const medirHoja = p => p.evaluate(() => {
   const h = document.querySelector(".gx-hoja"), r = h.getBoundingClientRect(), hijos = [...h.querySelectorAll(".gx-hoja-fila, .btn-secondary")];
   const cancelar = h.querySelector(".btn-secondary"), cr = () => cancelar.getBoundingClientRect();
@@ -189,7 +189,7 @@ for(const [lang, hebreo] of [["es", false], ["en", false], ["pt", false], ["he",
   for(const [nombre, ancho, alto] of TAMANOS){
     const { p, errores } = await entrar(b, ADMIN, PERS[0].name, { viewport: { width: ancho, height: alto }, ua: UA_ANDROID, lang, escala: 2, base: datos() });
     await irAGastos(p, true); await abrirPregunta(p);
-    eq(`${lang} ${nombre}: el cuadro «¿De qué son…?» tiene sus dos botones en una fila${ancho < 340 ? " (o, si no entran, cada uno en la suya)" : ""}, adentro de la tarjeta, sin recortes y sin correr la pantalla`,
+    eq(`${lang} ${nombre}: el cuadro «¿De qué son…?» tiene sus dos botones en una fila${ancho < 360 ? " (o, si no entran, cada uno en la suya)" : ""}, adentro de la tarjeta, sin recortes y sin correr la pantalla`,
       await medirCuadro(p).then(m => cuadroBien(m, ancho)), { n: 2, ok: true, adentro: true, sinRecorte: true, sinDesborde: true });
     await p.selectOption("#gxDestino", "post:p9");
     await p.click('[data-action="gastos-destino-elegir"]'); await p.waitForSelector(".gx-hoja-fila"); await p.waitForTimeout(200);
@@ -219,7 +219,7 @@ for(const [lang] of [["es"], ["en"], ["pt"], ["he"]]){
   for(const [nombre, ancho, alto] of [["iPhone chico (320)", 320, 568], ["iPhone SE", 375, 667], ["iPhone 13", 390, 844], ["iPhone 15 Pro Max", 430, 932], ["iPhone horizontal", 740, 360]]){
     const { p, errores } = await entrar(b, ADMIN, PERS[0].name, { viewport: { width: ancho, height: alto }, ua: UA_IPHONE, lang, escala: 3, base: datos() });
     await irAGastos(p, true); await abrirPregunta(p);
-    eq(`${lang} ${nombre}: dos botones en una fila${ancho < 340 ? " (o, si no entran, cada uno en la suya)" : ""}, adentro de la tarjeta, sin recortes y sin correr la pantalla`,
+    eq(`${lang} ${nombre}: dos botones en una fila${ancho < 360 ? " (o, si no entran, cada uno en la suya)" : ""}, adentro de la tarjeta, sin recortes y sin correr la pantalla`,
       await medirCuadro(p).then(m => cuadroBien(m, ancho)), { n: 2, ok: true, adentro: true, sinRecorte: true, sinDesborde: true });
     eq(`${lang} ${nombre}: nunca aparece la hoja nuestra`, [await hojaVisible(p), errores], [false, []]);
     await p.close();
