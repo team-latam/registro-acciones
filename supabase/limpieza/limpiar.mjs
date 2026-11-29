@@ -85,6 +85,44 @@ function resumen(lista){
   const linea = o => Object.keys(o).sort().map(k => `${k}: ${o[k]}`).join(" · ");
   return [`Por carpeta: ${linea(porCarpeta)}`, Object.keys(porDia).length ? `Por día de subida (hora de Argentina): ${linea(porDia)}${sinFecha ? ` · sin fecha en el nombre: ${sinFecha}` : ""}` : ""].filter(Boolean).join("\n");
 }
+// De los archivos de Gastos (gastos/<id>/…, gastos/mov-<id>/…, gastos/cambio-<id>/…): ¿la fila a la que pertenecían todavía existe? Solo cantidades (el registro es
+// público). Distingue tres casos: la fila se borró (un gasto de prueba que se eliminó), la fila sigue pero ya no tiene comprobante, o sigue y apunta a otro archivo (el
+// comprobante se reemplazó). Si algo falla, lo dice y sigue: es información, no puede frenar la limpieza.
+const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+async function queFilasSiguen(lista){
+  const tablas = { gastos: new Map(), gastos_movimientos: new Map(), gastos_cambios: new Map() };
+  let deGastos = 0;
+  for(const nombre of lista){
+    const m = new RegExp(`^gastos/(?:(mov|cambio)-)?(${UUID})/`, "i").exec(String(nombre));
+    if(!m) continue;
+    deGastos++;
+    const tabla = m[1] === "mov" ? "gastos_movimientos" : m[1] === "cambio" ? "gastos_cambios" : "gastos";
+    const id = m[2].toLowerCase();
+    if(!tablas[tabla].has(id)) tablas[tabla].set(id, []);
+    tablas[tabla].get(id).push(String(nombre));
+  }
+  if(!deGastos) return "";
+  let borradas = 0, sinComprobante = 0, otroComprobante = 0;
+  try{
+    for(const [tabla, ids] of Object.entries(tablas)){
+      const lista50 = [...ids.keys()];
+      for(let i = 0; i < lista50.length; i += 50){
+        const tanda = lista50.slice(i, i + 50);
+        const filas = await pedir(`/rest/v1/${tabla}?select=id,archivo&id=in.(${tanda.join(",")})`);
+        const porId = new Map((Array.isArray(filas) ? filas : []).map(f => [String(f.id).toLowerCase(), f]));
+        for(const id of tanda){
+          const cuantos = ids.get(id).length, fila = porId.get(id);
+          if(!fila) borradas += cuantos;
+          else if(!fila.archivo) sinComprobante += cuantos;
+          else otroComprobante += cuantos;
+        }
+      }
+    }
+  }catch(err){
+    return `De Gastos: no pude comprobar si sus filas siguen (${String(err.message).slice(0, 120)}).`;
+  }
+  return `De Gastos (${deGastos}): su fila ya no existe: ${borradas} · la fila sigue pero sin comprobante: ${sinComprobante} · la fila sigue con otro comprobante (se reemplazó): ${otroComprobante}`;
+}
 const muestra = (lista, cuantos = 20) => lista.slice(0, cuantos).map(n => `  - ${n}`).join("\n")
   + (lista.length > cuantos ? `\n  - … y ${lista.length - cuantos} más` : "");
 
@@ -131,14 +169,18 @@ async function main(){
     console.log(`Habría que mover ${huerfanos.length} de ${total} archivos, y el tope es ${tope}. Eso no es limpieza: es casi`
       + ` seguro una cuenta que salió mal (una columna nueva con adjuntos, una tabla que se vació).`
       + ` Si la lista está bien, se corre a mano con «sin tope».\n`);
-    console.log(resumen(huerfanos) + "\n");
+    console.log(resumen(huerfanos));
+    console.log((await queFilasSiguen(huerfanos)) + "\n");
     console.log(muestra(huerfanos, 30));
     process.exitCode = 1;
     return { movidos: 0, borrados: 0, frenado: true, fallas };
   }
 
   if(cfg.seco){
-    if(huerfanos.length) console.log(`\nSe moverían a papelera/${hoy}/ (${huerfanos.length}):\n${resumen(huerfanos)}\n${muestra(huerfanos)}`);
+    if(huerfanos.length){
+      const filas = await queFilasSiguen(huerfanos);
+      console.log(`\nSe moverían a papelera/${hoy}/ (${huerfanos.length}):\n${resumen(huerfanos)}${filas ? "\n" + filas : ""}\n${muestra(huerfanos)}`);
+    }
     if(vencidos.length) console.log(`\nSe borrarían de la papelera:\n${muestra(vencidos)}`);
     console.log(`\n(En seco: no se movió ni se borró nada.)`);
     return { movidos: 0, borrados: 0, fallas };

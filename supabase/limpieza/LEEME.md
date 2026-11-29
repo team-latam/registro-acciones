@@ -30,6 +30,12 @@ una cuenta que salió mal (por ejemplo, una columna nueva con adjuntos que
 la función no conoce). Si después de mirar la lista está todo bien, se
 corre a mano con **«sin tope»**.
 
+Para poder juzgar «si la lista está bien», cuando frena (y en seco) el
+informe cuenta los archivos **por carpeta, por día de subida** (la hora va
+en el nombre del archivo) y, de los de Gastos, **si la fila a la que
+pertenecían todavía existe** (se borró, sigue sin comprobante o sigue con
+otro). Son solo cantidades: el registro de la corrida es público.
+
 ## A mano
 
 En https://github.com/team-latam/registro-acciones/actions → **Limpieza

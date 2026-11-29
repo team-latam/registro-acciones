@@ -26,6 +26,13 @@ function baseDeMentira(guion){
     }
     if(u.endsWith("/storage/v1/object/adjuntos") && op.method === "DELETE")
       return responder(cuerpo.prefixes.map(name => ({ name })));
+    // Las filas de Gastos que siguen (para decir de qué son los archivos que sobran): el guion trae `filas` por tabla, o `filasFalla` para simular un error.
+    const f = /\/rest\/v1\/(gastos|gastos_movimientos|gastos_cambios)\?select=id,archivo&id=in\.\(([^)]*)\)$/.exec(u);
+    if(f){
+      if(guion.filasFalla) return responder({ message: "permission denied for table " + f[1] }, 403);
+      const ids = f[2].split(",");
+      return responder(((guion.filas || {})[f[1]] || []).filter(fila => ids.includes(fila.id)));
+    }
     throw new Error("pedido inesperado: " + u);
   };
   return reg;
@@ -34,10 +41,10 @@ function baseDeMentira(guion){
 const { main } = await import("../limpiar.mjs");
 // Cada corrida con su propia configuración, callada, y con el código de
 // salida limpio: el trabajo lo usa para quedar en rojo.
-async function correr(env, guion){
+async function correr(env, guion, extra){
   for(const k of ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "EN_SECO", "SIN_TOPE", "RESTAURAR"]) delete process.env[k];
   Object.assign(process.env, { SUPABASE_SERVICE_ROLE_KEY: "llave-de-mentira" }, env);
-  const reg = baseDeMentira(guion || { estado: { total: 0, huerfanos: [], vencidos: [], restaurar: [] } });
+  const reg = baseDeMentira({ ...(guion || { estado: { total: 0, huerfanos: [], vencidos: [], restaurar: [] } }), ...(extra || {}) });
   const log = console.log, salida = [];
   console.log = (...a) => salida.push(a.join(" "));
   process.exitCode = 0;
@@ -86,6 +93,51 @@ const estado = (extra = {}) => ({ estado: { total: 120, huerfanos: ["posts/p1/im
   const borde = await correr({ EN_SECO: "1" }, estado({ total: 20, huerfanos: [`gastos/z/comprobante_${Date.UTC(2026, 10, 16, 2, 30)}.pdf`, `gastos/y/comprobante_${Date.UTC(2026, 10, 16, 3, 30)}.pdf`] }));
   eq("las 02:30 UTC son las 23:30 del día anterior en Argentina; las 03:30 UTC, ya del día siguiente", borde.texto.includes("Por día de subida (hora de Argentina): 2026-11-15: 1 · 2026-11-16: 1"), true);
   eq("y el resumen no aparece si no hay nada que limpiar", (await correr({}, { estado: { total: 50, huerfanos: [], vencidos: [], restaurar: [] } })).texto.includes("Por carpeta"), false);
+}
+
+/* ---------- De los archivos de Gastos: ¿su fila todavía existe? ---------- */
+{
+  const uu = n => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const ms = n => 1794758707750 + n;
+  // 42 de 100 (frena, así que el informe es lo único que sale): 20 gastos cuya fila se borró, 8 que siguen sin comprobante, 6 que siguen con otro comprobante, 4 comprobantes
+  // de movimientos y 4 de cambios que ya no tienen fila.
+  const borrados = Array.from({ length: 20 }, (_, i) => `gastos/${uu(i)}/comprobante_${ms(i)}.pdf`);
+  const sinComp = Array.from({ length: 8 }, (_, i) => `gastos/${uu(100 + i)}/comprobante_${ms(i)}.min.jpg`);
+  const otro = Array.from({ length: 6 }, (_, i) => `gastos/${uu(200 + i)}/comprobante_${ms(i)}.pdf`);
+  const movs = Array.from({ length: 4 }, (_, i) => `gastos/mov-${uu(300 + i)}/comprobante_${ms(i)}.pdf`);
+  const cambios = Array.from({ length: 4 }, (_, i) => `gastos/cambio-${uu(400 + i)}/comprobante_${ms(i)}.pdf`);
+  const todos = [...borrados, ...sinComp, ...otro, ...movs, ...cambios];
+  const filas = { gastos: [
+    ...Array.from({ length: 8 }, (_, i) => ({ id: uu(100 + i), archivo: null })),
+    ...Array.from({ length: 6 }, (_, i) => ({ id: uu(200 + i), archivo: `gastos/${uu(200 + i)}/comprobante_9${i}.pdf` })) ] };
+  const r = await correr({}, estado({ total: 100, huerfanos: todos }), { filas });
+  const dicho = (/^De Gastos.*$/m.exec(r.texto) || [""])[0];
+  eq("dice de qué son, mirando si la fila de cada archivo sigue", dicho,
+    "De Gastos (42): su fila ya no existe: 28 · la fila sigue pero sin comprobante: 8 · la fila sigue con otro comprobante (se reemplazó): 6");
+  eq("sin nombres ni ids: solo cantidades (el registro es público)", /[0-9a-f]{8}-[0-9a-f]{4}/.test(dicho), false);
+  eq("pregunta en la tabla que corresponde a cada carpeta, de a lo sumo 50 ids", r.reg.pedidos.filter(p => p.url.includes("select=id,archivo")).map(p => p.url.split("/rest/v1/")[1].split("?")[0]),
+    ["gastos", "gastos_movimientos", "gastos_cambios"]);
+  eq("y con la llave de servicio, solo leyendo", r.reg.pedidos.filter(p => p.url.includes("select=id,archivo")).every(p => p.metodo === "GET" && p.headers.apikey === "llave-de-mentira"), true);
+  eq("al frenar, sigue sin mover nada", r.movidas, []);
+
+  const seco = await correr({ EN_SECO: "1", SIN_TOPE: "1" }, estado({ total: 100, huerfanos: todos }), { filas });
+  eq("en seco con «sin tope» también lo dice, y no mueve nada", [seco.texto.includes(dicho), seco.movidas], [true, []]);
+
+  // 120 ids de gastos: de a 50 → tres pedidos, y las cuentas siguen bien.
+  const muchos = Array.from({ length: 120 }, (_, i) => `gastos/${uu(1000 + i)}/comprobante_${ms(i)}.pdf`);
+  const m = await correr({ EN_SECO: "1", SIN_TOPE: "1" }, estado({ total: 500, huerfanos: muchos }), { filas: { gastos: [{ id: uu(1000), archivo: null }] } });
+  eq("con más de 50, pregunta de a tandas", m.reg.pedidos.filter(p => p.url.includes("select=id,archivo")).length, 3);
+  eq("y las cuentas dan", m.texto.includes("De Gastos (120): su fila ya no existe: 119 · la fila sigue pero sin comprobante: 1 · la fila sigue con otro comprobante (se reemplazó): 0"), true);
+
+  // Si la consulta falla, lo dice y el resto sigue igual.
+  const f = await correr({ EN_SECO: "1", SIN_TOPE: "1" }, estado({ total: 100, huerfanos: todos }), { filasFalla: true });
+  eq("si no puede mirar las filas, lo dice y no se cae", [f.error, f.codigo, f.texto.includes("no pude comprobar si sus filas siguen"), f.texto.includes("(En seco: no se movió ni se borró nada.)")], [null, 0, true, true]);
+  const real = await correr({ SIN_TOPE: "1" }, estado({ total: 100, huerfanos: todos }), { filasFalla: true });
+  eq("y la limpieza de verdad no depende de eso (no lo pregunta siquiera)", [real.movidas.length, real.reg.pedidos.some(p => p.url.includes("select=id,archivo"))], [42, false]);
+
+  // Lo que no es de Gastos no pregunta nada.
+  const p = await correr({ EN_SECO: "1" }, estado());
+  eq("archivos de posteos: no hay línea de Gastos ni pedidos extra", [p.texto.includes("De Gastos"), p.reg.pedidos.some(x => x.url.includes("select=id,archivo"))], [false, false]);
 }
 
 /* ---------- Cuándo no toca nada ---------- */
