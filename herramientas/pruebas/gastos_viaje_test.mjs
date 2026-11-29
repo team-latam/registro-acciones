@@ -332,6 +332,49 @@ const b = await abrirNavegador();
   await p.close();
 }
 
+/* ----- Con muchas actividades: se ven las 8 más cercanas, se busca por nombre y la lista se desliza dentro de la ventana ----- */
+for(const [nombre, vp] of [["compu", { width: 1440, height: 900 }], ["celular", { width: 390, height: 844 }], ["compu baja", { width: 1280, height: 600 }]]){
+  const muchas = b => { for(let i = 1; i <= 22; i++) b.posts.push(post({ id: "m" + i, title: "Actividad número " + i + " con un título algo largo para ver cómo se corta", start: "2026-10-" + String(i).padStart(2, "0"), end: "2026-10-" + String(i).padStart(2, "0"), a: 0 })); };
+  const { p, errores } = await entrar(b, ADMIN, "Benny Rosenthal", { base: base({ extra: muchas }), viewport: vp });
+  await abrir(p, "rg");
+  await p.click('[data-action="gxv-abrir"]'); await p.waitForSelector("#viajeOverlay:not([hidden])"); await p.waitForTimeout(200);
+  const medir = () => p.evaluate(() => {
+    const m = document.querySelector("#viajeOverlay .modal").getBoundingClientRect(), L = document.querySelector("#viajeOverlay .gx-vopts"), sumar = document.querySelector('[data-action="gxv-sumar"]').getBoundingClientRect();
+    const dentro = (r, c) => r.top >= c.top - 1 && r.bottom <= c.bottom + 1 && r.left >= c.left - 1 && r.right <= c.right + 1;
+    const ops = [...document.querySelectorAll(".gx-vopt")], lr = L.getBoundingClientRect(), buscar = document.getElementById("gxvBuscar");
+    return { modalEnPantalla: m.top >= 0 && m.bottom <= innerHeight + 1, botonEnLaVentana: dentro(sumar, m), listaEnLaVentana: dentro(lr, m), listaSeDesliza: L.scrollHeight > L.clientHeight + 4,
+      sinDesbordeDeLado: document.documentElement.scrollWidth <= innerWidth + 1 && L.scrollWidth <= L.clientWidth + 1, primeraVisible: ops.length ? dentro(ops[0].getBoundingClientRect(), lr) : null, cuantas: ops.length,
+      buscador: !!buscar && dentro(buscar.getBoundingClientRect(), m), verTodas: (document.querySelector(".gx-vtodas") || {}).textContent || "" };
+  });
+  const a = await medir();
+  eq(nombre + ": de entrada, las 8 más cercanas en fecha, con buscador y «Ver las N actividades», todo dentro de la ventana", [a.cuantas, a.buscador, /^Ver las \d+ actividades$/.test(a.verTodas), a.modalEnPantalla, a.botonEnLaVentana, a.listaEnLaVentana, a.sinDesbordeDeLado, a.primeraVisible], [8, true, true, true, true, true, true, true]);
+  await p.click(".gx-vtodas"); await p.waitForTimeout(150);
+  const todas = await medir();
+  eq(nombre + ": «Ver las N actividades» muestra todas, la lista se desliza y la ventana sigue entera", [todas.cuantas > 20, todas.listaSeDesliza, todas.modalEnPantalla, todas.botonEnLaVentana, todas.listaEnLaVentana, todas.sinDesbordeDeLado, todas.verTodas], [true, true, true, true, true, true, ""]);
+  const ultima = await p.evaluate(() => { const L = document.querySelector("#viajeOverlay .gx-vopts"); L.scrollTop = L.scrollHeight; const o = [...document.querySelectorAll(".gx-vopt")].pop(), r = o.getBoundingClientRect(), lr = L.getBoundingClientRect(); return r.bottom <= lr.bottom + 1 && r.top >= lr.top - 1; });
+  eq(nombre + ": deslizando se llega a la última actividad", ultima, true);
+  // El buscador: sin tildes ni mayúsculas, sin perder el foco, y lo elegido no se pierde de vista
+  await p.fill("#gxvBuscar", "NUMERO 7"); await p.waitForTimeout(150);
+  eq(nombre + ": buscar «NUMERO 7» (sin tildes ni mayúsculas) deja una sola, y el campo conserva el foco y lo escrito", await p.evaluate(() => [[...document.querySelectorAll(".gx-vopt b")].map(x => x.textContent.slice(0, 19)), document.activeElement.id, document.getElementById("gxvBuscar").value]), [["Actividad número 7 "], "gxvBuscar", "NUMERO 7"]);
+  await p.check(".gx-vopt input"); await p.waitForTimeout(100);
+  await p.fill("#gxvBuscar", "zzzz"); await p.waitForTimeout(150);
+  eq(nombre + ": buscar algo que no existe avisa, y lo ya elegido sigue a la vista", await p.evaluate(() => [/No hay ninguna actividad con ese nombre/.test(document.getElementById("gxvLista").textContent), [...document.querySelectorAll(".gx-vopt input:checked")].length]), [true, 1]);
+  await p.fill("#gxvBuscar", ""); await p.waitForTimeout(150);
+  eq(nombre + ": con el buscador vacío vuelve la lista y «Unir los destinos» está habilitado a la vista", await p.evaluate(() => { const bt = document.querySelector('[data-action="gxv-sumar"]'), m = document.querySelector("#viajeOverlay .modal").getBoundingClientRect(), r = bt.getBoundingClientRect(); return [!bt.disabled, r.bottom <= m.bottom + 1 && r.bottom <= innerHeight, document.querySelectorAll(".gx-vopt").length >= 8]; }), [true, true, true]);
+  await p.check(".gx-vopt:last-child input").catch(() => {}); await p.waitForTimeout(100);
+  eq(nombre + ": con dos elegidas el botón dice cuántas", await p.evaluate(() => document.querySelector('[data-action="gxv-sumar"]').textContent.trim()), "Unir los destinos (2)");
+  eq(nombre + ": sin errores", errores, []);
+  await p.close();
+}
+{
+  // Con pocas actividades no hace falta buscador ni «Ver todas»
+  const { p } = await entrar(b, ADMIN, "Benny Rosenthal", { base: base() });
+  await abrir(p, "rg");
+  await p.click('[data-action="gxv-abrir"]'); await p.waitForSelector("#viajeOverlay:not([hidden])");
+  eq("con pocas actividades: sin buscador ni «Ver todas»", await p.evaluate(() => [!!document.getElementById("gxvBuscar"), !!document.querySelector(".gx-vtodas")]), [false, false]);
+  await p.close();
+}
+
 /* ----- Nada se corta ni se desborda: celular, hebreo (de derecha a izquierda) y modo oscuro ----- */
 for(const [nombre, opc] of [["celular", { viewport: { width: 390, height: 844 } }], ["hebreo", { lang: "he" }], ["oscuro", { dark: true }], ["celular en hebreo", { viewport: { width: 390, height: 844 }, lang: "he" }]]){
   const { p, errores } = await entrar(b, ADMIN, "Benny Rosenthal", { base: base({ conPq: true }), ...opc });

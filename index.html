@@ -1192,13 +1192,19 @@
   .gx-vnombre-form{ display:flex; flex-direction:column; gap:8px; }
   .gx-vnombre-abrir{ align-self:flex-start; }
   .gx-modal-viaje{ max-width:540px; }
-  .gx-vopts{ display:flex; flex-direction:column; gap:10px; margin:14px 0; }
+  /* Con muchas actividades la ventana no crece: el título y los botones quedan fijos y solo la lista se desliza (con 20 actividades se salía de la ventana). */
+  #viajeBody{ display:flex; flex-direction:column; min-height:0; flex:1 1 auto; }
+  #viajeBody > :not(.gx-vopts){ flex:none; }
+  .gx-vopts{ display:flex; flex-direction:column; gap:10px; margin:14px -8px; padding:2px 8px; overflow-y:auto; min-height:0; flex:1 1 auto !important; overscroll-behavior:contain; }
+  .gx-vopts > .gx-vopt{ flex:none; }
   .gx-vopt{ display:flex; gap:12px; align-items:flex-start; border:1px solid var(--border); border-radius:var(--radius-sm); padding:12px; background:var(--surface-soft); cursor:pointer; }
   .gx-vopt.on{ border-color:var(--celeste-dark); background:var(--celeste-soft); }
   .gx-vopt.off{ opacity:.6; cursor:not-allowed; }
   .gx-vopt input{ margin-top:4px; width:18px; height:18px; flex:none; }
   .gx-vopt b{ display:block; }
   .gx-vopt small{ color:var(--text-muted); }
+  .gx-vbuscar{ width:100%; margin:12px 0 0; padding:9px 12px; border:1.5px solid var(--border); border-radius:var(--radius-sm); font-size:14px; font-family:inherit; background:var(--card); color:var(--text); }
+  .gx-vtodas{ align-self:flex-start; padding:4px 2px; }
   .gx-vnota{ background:var(--warn-bg); border:1px solid var(--warn-border); color:var(--warn-text); border-radius:var(--radius-sm); padding:10px 12px; font-size:13.5px; margin:0 0 14px; }
   .gx-pordest{ background:var(--card); border:1px solid var(--border); border-radius:var(--radius-md); padding:14px; margin:12px 0; display:flex; flex-direction:column; gap:12px; }
   .gx-pd-barra{ display:flex; height:34px; border-radius:10px; overflow:hidden; border:1px solid var(--border); }
@@ -25795,7 +25801,7 @@ const gastosSinLeer = new Set();        // los que el lector no pudo leer: lo di
 let gastosLista = null;                 // «Revisar en lista»: { rid, filas: { id: { d, tocado, marcado, marcadoAMano, faltan, error } }, destino, guardando }
 let gastosListaAviso = "";              // lo que pasó al confirmar desde la lista, si la lista quedó vacía
 let gastosDestino = null;               // «¿De qué son estos comprobantes?», antes de subir: { vinculo }
-let gastosViaje = null;                 // «Sumar otro destino al viaje» (la ventana): { rid, elegidos: Set de actividades, guardando, error }
+let gastosViaje = null;                 // «Sumar otro destino al viaje» (la ventana): { rid, elegidos: Set de actividades, guardando, error, buscar, todas }
 let gastosViajeNombre = null;           // cambiar el nombre del viaje a mano: { rid, valor, guardando, error }
 let gastosVistaDestino = "aparte";      // «Por destino»: «aparte» (lo compartido en su línea) o «repartido» (en partes iguales entre los destinos)
 let viajeReturnFocus = null;
@@ -26270,7 +26276,7 @@ function renderDestinos(r, editable){
 function abrirViaje(rid, desde){
   const r = rendicionPorId(rid);
   if(!r || !rendicionEditable(r) || r.autor !== miCorreo()) return;
-  gastosViaje = { rid, elegidos: new Set(), guardando: false, error: "" };
+  gastosViaje = { rid, elegidos: new Set(), guardando: false, error: "", buscar: "", todas: false };
   viajeReturnFocus = desde || document.activeElement;
   renderViaje();
   viajeOverlay.hidden = false;
@@ -26284,25 +26290,49 @@ function cerrarViaje(sinFoco){
   const x = (rf && rf.isConnected && rf) || document.querySelector('.gastos-view [data-action="gxv-abrir"]') || document.querySelector(".gastos-view .gx-volver");
   if(x) enfocarComo(x, rf);
 }
-function renderViaje(){
-  const V = gastosViaje, r = V && rendicionPorId(V.rid);
-  if(!V || !r){ if(V) cerrarViaje(true); return; }
-  const cand = candidatosParaViaje(r);
-  const opts = cand.map(p => {
+// Cuántas actividades se ven de entrada: las más cercanas en fecha (con cientos de actividades en el año, la lista entera era enorme). El resto, con el buscador
+// o con «Ver todas».
+const VIAJE_VISIBLES = 8;
+const sinTildesMin = x => String(x || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+function opcionesDeViaje(V, r){
+  const cand = candidatosParaViaje(r), q = sinTildesMin(V.buscar);
+  let visibles = q ? cand.filter(p => sinTildesMin(p.title).includes(q)) : V.todas || cand.length <= VIAJE_VISIBLES ? cand : cand.slice(0, VIAJE_VISIBLES);
+  const cortada = !q && !V.todas && cand.length > VIAJE_VISIBLES;
+  // Lo ya elegido sigue a la vista aunque el buscador no lo muestre (no se pierde de vista lo que se va a juntar).
+  const coinciden = visibles.length;
+  visibles = [...cand.filter(p => V.elegidos.has(p.id) && !visibles.includes(p)), ...visibles];
+  const filas = visibles.map(p => {
     const own = rendicionPropiaDe(p.id, r.id), motivo = motivoNoSeJunta(own), n = own ? gastosDe(own.id).length : 0, on = V.elegidos.has(p.id) && !motivo;
     const fecha = rangoDeFechas(String(p.startDate || p.date || "").slice(0, 10), String(p.endDate || "").slice(0, 10));
     const sub = [fecha, motivo || (n ? (n === 1 ? t("1 gasto tuyo","1 expense of yours","1 despesa sua","הוצאה אחת שלכם") : t("{n} gastos tuyos","{n} expenses of yours","{n} despesas suas","{n} הוצאות שלכם",{ n })) : t("sin gastos tuyos","no expenses of yours","sem despesas suas","בלי הוצאות שלכם"))].filter(Boolean).join(" · ");
     return `<label class="gx-vopt${on ? " on" : ""}${motivo ? " off" : ""}"><input type="checkbox" id="gxvSel_${esc(p.id)}" data-vsel="${esc(p.id)}"${on ? " checked" : ""}${motivo || V.guardando ? " disabled" : ""}><span><b>${esc(p.title || t("Sin título","Untitled","Sem título","ללא כותרת"))}</b><small>${esc(sub)}</small></span></label>`;
   }).join("");
+
+  const pie = cortada ? `<button type="button" class="gx-link gx-vtodas" data-action="gxv-ver-todas">${esc(t("Ver las {n} actividades","See all {n} activities","Ver as {n} atividades","הצגת כל {n} הפעילויות",{ n: cand.length }))}</button>` : "";
+  const nada = !coinciden ? `<p class="gx-pista">${esc(q ? t("No hay ninguna actividad con ese nombre.","No activity has that name.","Nenhuma atividade com esse nome.","אין פעילות בשם הזה.") : t("No hay otras actividades tuyas para sumar.","There are no other activities of yours to add.","Não há outras atividades suas para somar.","אין פעילויות נוספות שלכם להוספה."))}</p>` : "";
+  return { html: filas + pie + nada, total: cand.length };
+}
+// El buscador repinta solo la lista (si no, al escribir se perdería el foco del campo).
+function pintarListaDeViaje(){
+  const V = gastosViaje, r = V && rendicionPorId(V.rid), L = document.getElementById("gxvLista");
+  if(!V || !r || !L) return;
+  L.innerHTML = opcionesDeViaje(V, r).html;
+  L.scrollTop = 0;
+}
+function renderViaje(){
+  const V = gastosViaje, r = V && rendicionPorId(V.rid);
+  if(!V || !r){ if(V) cerrarViaje(true); return; }
+  const { html: opts, total } = opcionesDeViaje(V, r);
   const mueven = [...V.elegidos].reduce((s, id) => { const own = rendicionPropiaDe(id, r.id); return s + (own ? gastosDe(own.id).length : 0); }, 0);
   viajeBody.innerHTML = `<button type="button" class="close" data-action="gxv-cerrar" aria-label="${esc(t("Cerrar","Close","Fechar","סגירה"))}">✕</button>
     <h2 id="viajeTitle" class="admin-h2 gx-vt">${t("Sumar otro destino al viaje","Add another destination to the trip","Somar outro destino à viagem","הוספת יעד נוסף לנסיעה")}</h2>
     <p class="setting-sub">${t("Elegí la otra visita que fue parte del mismo viaje que «{n}». Se rinden juntas.","Pick the other visit that was part of the same trip as “{n}”. They're reported together.","Escolha a outra visita que fez parte da mesma viagem que «{n}». Elas são prestadas juntas.","בחרו את הביקור האחר שהיה חלק מאותה נסיעה כמו «{n}». הם מדווחים יחד.",{ n: esc(tituloRendicion(r)) })}</p>
-    <div class="gx-vopts">${opts || `<p class="gx-pista">${t("No hay otras actividades tuyas para sumar.","There are no other activities of yours to add.","Não há outras atividades suas para somar.","אין פעילויות נוספות שלכם להוספה.")}</p>`}</div>
+    ${total > VIAJE_VISIBLES ? `<input type="search" id="gxvBuscar" class="gx-vbuscar" data-gxv-buscar autocomplete="off" maxlength="80" value="${esc(V.buscar)}" placeholder="${esc(t("Buscar una actividad…","Search for an activity…","Buscar uma atividade…","חיפוש פעילות…"))}" aria-label="${esc(t("Buscar una actividad","Search for an activity","Buscar uma atividade","חיפוש פעילות"))}">` : ""}
+    <div class="gx-vopts" id="gxvLista">${opts}</div>
     <p class="gx-vnota">${esc(mueven ? t("Los gastos de esa visita pasan a este viaje, cada uno con su destino. En la Agenda sigue siendo una visita aparte, con su cierre. Lo que sirva para todos los destinos, como el pasaje, lo pasás después a «Todo el viaje».","That visit's expenses move into this trip, each with its destination. In the Agenda it stays a separate visit, with its own closing. What serves all destinations, like the flight, you move to “The whole trip” afterwards.","As despesas dessa visita passam para esta viagem, cada uma com o seu destino. Na Agenda continua sendo uma visita à parte, com o seu fechamento. O que serve para todos os destinos, como a passagem, você passa depois para «Toda a viagem».","ההוצאות של הביקור עוברות לנסיעה הזו, כל אחת עם היעד שלה. ביומן הוא נשאר ביקור נפרד, עם הסיכום שלו. מה שמשרת את כל היעדים, כמו הטיסה, מעבירים אחר כך אל «כל הנסיעה».")
         : t("En la Agenda sigue siendo una visita aparte, con su cierre y su información. Los gastos que cargues después, los asignás a cada destino.","In the Agenda it stays a separate visit, with its own closing and information. The expenses you add later, you assign to each destination.","Na Agenda continua sendo uma visita à parte, com o seu fechamento e as suas informações. As despesas que você lançar depois, você atribui a cada destino.","ביומן הוא נשאר ביקור נפרד, עם הסיכום והמידע שלו. ההוצאות שתוסיפו אחר כך, תשייכו לכל יעד."))}</p>
     ${V.error ? `<div class="form-error" role="alert">${esc(V.error)}</div>` : ""}
-    <div class="gx-acciones gx-acciones-chicas"><button type="button" class="btn-secondary" data-action="gxv-cerrar"${V.guardando ? " disabled" : ""}>${t("Cancelar","Cancel","Cancelar","ביטול")}</button><button type="button" class="btn-primary" data-action="gxv-sumar"${V.elegidos.size && !V.guardando ? "" : " disabled"}>${V.guardando ? t("Uniendo…","Joining…","Unindo…","מאחד…") : t("Unir los destinos","Join the destinations","Unir os destinos","לאחד את היעדים")}</button></div>`;
+    <div class="gx-acciones gx-acciones-chicas"><button type="button" class="btn-secondary" data-action="gxv-cerrar"${V.guardando ? " disabled" : ""}>${t("Cancelar","Cancel","Cancelar","ביטול")}</button><button type="button" class="btn-primary" data-action="gxv-sumar"${V.elegidos.size && !V.guardando ? "" : " disabled"}>${V.guardando ? t("Uniendo…","Joining…","Unindo…","מאחד…") : t("Unir los destinos","Join the destinations","Unir os destinos","לאחד את היעדים") + (V.elegidos.size > 1 ? " (" + V.elegidos.size + ")" : "")}</button></div>`;
 }
 function elegirParaViaje(post, si){
   const V = gastosViaje;
@@ -26358,6 +26388,7 @@ const VIAJE_ACCIONES = {
   "gxv-abrir": async el => abrirViaje(el.dataset.id, el),
   "gxv-cerrar": async () => cerrarViaje(),
   "gxv-sumar": async () => sumarAlViaje(),
+  "gxv-ver-todas": async () => { if(!gastosViaje) return; gastosViaje.todas = true; renderViaje(); const x = document.querySelector("#gxvLista .gx-vopt input"); if(x) x.focus(); },
   "gxv-sacar": async el => sacarDelViaje(el.dataset.id, el.dataset.did),
   "gxv-vista": async el => { gastosVistaDestino = el.dataset.vista === "repartido" ? "repartido" : "aparte"; render(); const x = document.querySelector(`#gxPorDestino [data-vista="${gastosVistaDestino}"]`); if(x) x.focus(); },
   "gxv-nombre-abrir": async el => { const r = rendicionPorId(el.dataset.id); if(!r) return; gastosViajeNombre = { rid: r.id, valor: r.nombre || "", guardando: false, error: "" }; render(); const x = document.getElementById("gxvNombre"); if(x) x.focus(); },
@@ -31173,6 +31204,7 @@ function gastosAlEscribir(el, evento){
     anaEstado()[el.dataset.gana] = el.value; return true;
   }
   if(el.dataset.gxvNombre !== undefined && gastosViajeNombre){ gastosViajeNombre.valor = el.value; return true; }
+  if(el.dataset.gxvBuscar !== undefined){ if(gastosViaje){ gastosViaje.buscar = el.value; pintarListaDeViaje(); } return true; }
   if(el.dataset.vsel !== undefined){ if(evento === "change") elegirParaViaje(el.dataset.vsel, el.checked); return true; }
   if(el.dataset.ghist){
     if(evento !== "change") return true;
