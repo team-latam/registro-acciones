@@ -17,7 +17,9 @@
 import fs from "node:fs";
 import { fileURLToPath as __aRuta } from "node:url";
 process.chdir(__aRuta(new URL(".", import.meta.url)));
-import { abrirNavegador, entrar, ADMIN, PERS, BASE, post, ciudad, tab, revisarRecortes } from "./app_de_mentira.mjs";
+import { abrirNavegador, entrar as entrarDeVerdad, ADMIN, PERS, BASE, post, ciudad, tab, revisarRecortes } from "./app_de_mentira.mjs";
+// CPU=4 ./herramientas/pruebas/correr.sh gastos_viaje: la misma prueba con el procesador frenado (una máquina lenta, como la de GitHub), para ver si algo depende de la velocidad.
+const entrar = (b, quien, nombre, o = {}) => entrarDeVerdad(b, quien, nombre, process.env.CPU ? { ...o, cpu: Number(process.env.CPU) } : o);
 import { hacerGrab } from "./grab.mjs";
 import { sinPrefijoComun as sinPrefijoDeDrive, unirDestinos } from "../../supabase/functions/_compartido/gastos_drive.mjs";
 
@@ -121,8 +123,10 @@ const abrir = async (p, id) => {
   const hay = sel => p.evaluate(s => !!document.querySelector(s), sel);
   const directo = `[data-action="gastos-abrir-rendicion"][data-id="${id}"]`, grupo = `[data-action="gastos-grupo"][data-id="${id}"]`;
   await tab(p, "gastos"); await p.waitForSelector(".gastos-view");
+  // En una máquina lenta la pantalla existe antes que sus botones: se espera a que haya con qué seguir.
+  await p.waitForSelector('[data-action="gastos-seccion"][data-key="rendiciones"], [data-action="gastos-abrir-rendicion"], [data-action="gastos-grupo"]');
   // Las mandadas no están en «Por rendir» sino en «Rendiciones» (la lista agrupada: la tarjeta despliega y «Abrir la rendición →» abre).
-  if(!(await hay(directo)) && !(await hay(grupo))){ await p.evaluate(() => document.querySelector('[data-action="gastos-seccion"][data-key="rendiciones"]').click()); await p.waitForTimeout(200); }
+  if(!(await hay(directo)) && !(await hay(grupo))){ await p.click('[data-action="gastos-seccion"][data-key="rendiciones"]'); await p.waitForTimeout(200); }
   if(!(await hay(directo)) && await hay(grupo)){ await p.evaluate(s => document.querySelector(s).click(), grupo); await p.waitForTimeout(150); }
   await p.click(directo);
   await p.waitForSelector(".gx-ren-tit"); await p.waitForTimeout(150);
@@ -249,7 +253,7 @@ const b = await abrirNavegador();
   await p.fill("#gxvNombre", "Viaje a Ecuador"); await p.click('[data-action="gxv-nombre-guardar"]'); await hasta(p, () => !document.getElementById("gxvNombre"));
   eq("nombre a mano: el título es el que escribiste y la base lo guarda", [await titulo(p), (await tabla(p, "gastos_rendiciones")).find(r => r.id === "rg").nombre], ["Viaje a Ecuador", "Viaje a Ecuador"]);
   eq("nombre a mano: la lista también lo muestra", await (async () => { await p.click('[data-action="gastos-volver"]'); await p.waitForTimeout(200); return (await textos(p, '.gastos-view [data-action="gastos-abrir-rendicion"] b'))[0]; })(), "Viaje a Ecuador");
-  await p.evaluate(() => document.querySelector('[data-action="gastos-abrir-rendicion"][data-id="rg"]').click()); await p.waitForSelector(".gx-ren-tit");
+  await p.click('[data-action="gastos-abrir-rendicion"][data-id="rg"]'); await p.waitForSelector(".gx-ren-tit");
   await p.click('[data-action="gxv-nombre-abrir"]'); await p.waitForSelector("#gxvNombre");
   eq("nombre a mano: al volver a abrirlo trae lo escrito y ofrece volver al automático", await p.evaluate(() => [document.getElementById("gxvNombre").value, !!document.querySelector('[data-action="gxv-nombre-auto"]')]), ["Viaje a Ecuador", true]);
   await p.click('[data-action="gxv-nombre-auto"]'); await hasta(p, () => !document.getElementById("gxvNombre"));
@@ -337,7 +341,8 @@ for(const [nombre, opc, enLinea] of [["compu", { viewport: { width: 1280, height
     ["celular", { viewport: { width: 390, height: 800 } }, false], ["celular angosto", { viewport: { width: 340, height: 700 } }, false], ["celular en hebreo", { viewport: { width: 390, height: 800 }, lang: "he" }, false]]){
   const { p, errores } = await entrar(b, ADMIN, "Benny Rosenthal", { base: base(), ...opc });
   await tab(p, "gastos"); await p.waitForSelector(".gastos-view");
-  await p.evaluate(() => document.querySelector('[data-action="gastos-destino-abrir"]').click()); await p.waitForSelector("#gxDestino"); await p.waitForTimeout(400);
+  // El clic espera a que el botón esté dibujado (en una máquina lenta la pantalla existe antes que sus botones).
+  await p.click('[data-action="gastos-destino-abrir"]'); await p.waitForSelector(".gx-destino .gx-acciones button"); await p.waitForTimeout(400);
   const m = await p.evaluate(() => {
     const caja = document.querySelector(".gx-destino").getBoundingClientRect(), s = document.getElementById("gxDestino").getBoundingClientRect(), bs = [...document.querySelectorAll(".gx-destino .gx-acciones button")].map(x => x.getBoundingClientRect());
     return { botones: bs.length, mismaLinea: bs.every(r => r.top < s.bottom - 2 && r.bottom > s.top + 2), mismaAltura: bs.every(r => Math.abs(r.bottom - s.bottom) <= 3 && Math.abs(r.top - s.top) <= 4),
