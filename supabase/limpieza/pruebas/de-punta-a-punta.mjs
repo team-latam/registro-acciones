@@ -42,7 +42,7 @@ const { main } = await import("../limpiar.mjs");
 // Cada corrida con su propia configuración, callada, y con el código de
 // salida limpio: el trabajo lo usa para quedar en rojo.
 async function correr(env, guion, extra){
-  for(const k of ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "EN_SECO", "SIN_TOPE", "RESTAURAR"]) delete process.env[k];
+  for(const k of ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "EN_SECO", "SIN_TOPE", "RESTAURAR", "BORRAR_PARA_SIEMPRE"]) delete process.env[k];
   Object.assign(process.env, { SUPABASE_SERVICE_ROLE_KEY: "llave-de-mentira" }, env);
   const reg = baseDeMentira({ ...(guion || { estado: { total: 0, huerfanos: [], vencidos: [], restaurar: [] } }), ...(extra || {}) });
   const log = console.log, salida = [];
@@ -138,6 +138,55 @@ const estado = (extra = {}) => ({ estado: { total: 120, huerfanos: ["posts/p1/im
   // Lo que no es de Gastos no pregunta nada.
   const p = await correr({ EN_SECO: "1" }, estado());
   eq("archivos de posteos: no hay línea de Gastos ni pedidos extra", [p.texto.includes("De Gastos"), p.reg.pedidos.some(x => x.url.includes("select=id,archivo"))], [false, false]);
+}
+
+/* ---------- Borrar para siempre, sin papelera (a pedido, y solo con todo confirmado) ---------- */
+{
+  const uu = n => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+  const nombres = (desde, n) => Array.from({ length: n }, (_, i) => `gastos/${uu(desde + i)}/comprobante_${1794758707750 + i}.pdf`);
+  const cinco = nombres(0, 5);
+  const real = { SIN_TOPE: "1", BORRAR_PARA_SIEMPRE: "5" };
+
+  const ok = await correr(real, estado({ total: 100, huerfanos: cinco, vencidos: [] }));
+  eq("con la cantidad exacta, borra de verdad esos archivos (de una vez) y no los mueve", [ok.borradas, ok.movidas, ok.codigo], [[cinco], [], 0]);
+  eq("y lo dice, sin listar nada", [ok.texto.includes("Borrados para siempre, sin papelera: 5"), ok.texto.includes(uu(0))], [true, false]);
+  eq("lo borrado se cuenta aparte de la papelera", [ok.resultado.paraSiempre, ok.resultado.movidos, ok.resultado.borrados], [5, 0, 0]);
+
+  const conVencidos = await correr(real, estado({ total: 100, huerfanos: cinco, vencidos: ["papelera/2026-08-01/posts/x/a.jpg"] }));
+  eq("la papelera vieja se sigue vaciando aparte", conVencidos.borradas, [cinco, ["papelera/2026-08-01/posts/x/a.jpg"]]);
+
+  const noCoincide = await correr({ ...real, BORRAR_PARA_SIEMPRE: "4" }, estado({ total: 100, huerfanos: cinco, vencidos: [] }));
+  eq("si hay más o menos de los que se confirmaron, no toca nada y queda en rojo", [noCoincide.borradas, noCoincide.movidas, noCoincide.codigo, noCoincide.texto.includes("No se borró nada"), noCoincide.texto.includes("ahora hay 5")], [[], [], 1, true, true]);
+  const nuevos = await correr({ ...real, BORRAR_PARA_SIEMPRE: "5" }, estado({ total: 100, huerfanos: [...cinco, ...nombres(50, 1)], vencidos: [] }));
+  eq("un archivo que apareció después de mirar en seco frena todo", [nuevos.borradas, nuevos.codigo], [[], 1]);
+
+  const deOtro = [...nombres(0, 4), "posts/p1/img1_1.jpg"];
+  const ajeno = await correr(real, estado({ total: 100, huerfanos: deOtro, vencidos: [] }));
+  eq("solo borra archivos de Gastos: con uno de otra carpeta, nada", [ajeno.borradas, ajeno.movidas, ajeno.codigo, ajeno.texto.includes("1 no son de Gastos")], [[], [], 1, true]);
+
+  const siguen = await correr(real, estado({ total: 100, huerfanos: cinco, vencidos: [] }), { filas: { gastos: [{ id: uu(2), archivo: null }] } });
+  eq("si el gasto de alguno todavía existe, no se borra NADA (ni los otros)", [siguen.borradas, siguen.movidas, siguen.codigo, siguen.texto.includes("1 pertenecen a un gasto que todavía existe")], [[], [], 1, true]);
+  const reemplazado = await correr(real, estado({ total: 100, huerfanos: cinco, vencidos: [] }), { filas: { gastos: [{ id: uu(3), archivo: `gastos/${uu(3)}/otro.pdf` }] } });
+  eq("tampoco si el gasto sigue con otro comprobante", [reemplazado.borradas, reemplazado.codigo], [[], 1]);
+
+  const sinMirar = await correr(real, estado({ total: 100, huerfanos: cinco, vencidos: [] }), { filasFalla: true });
+  eq("si no se pudo comprobar, no se borra (sin saber, no)", [sinMirar.borradas, sinMirar.codigo, sinMirar.texto.includes("no pude comprobar")], [[], 1, true]);
+
+  const seco = await correr({ ...real, EN_SECO: "1" }, estado({ total: 100, huerfanos: cinco, vencidos: [] }));
+  eq("en seco dice que se borrarían para siempre y no borra ni mueve", [seco.borradas, seco.movidas, seco.texto.includes("Se BORRARÍAN PARA SIEMPRE, sin papelera (5)")], [[], [], true]);
+
+  const frenado = await correr({ BORRAR_PARA_SIEMPRE: "42" }, estado({ total: 100, huerfanos: nombres(0, 42), vencidos: [] }));
+  eq("el freno de siempre sigue mandando: sin «sin tope», nada", [frenado.borradas, frenado.movidas, frenado.codigo, frenado.texto.includes("No se tocó nada")], [[], [], 1, true]);
+
+  const comun = await correr({ SIN_TOPE: "1" }, estado({ total: 100, huerfanos: cinco, vencidos: [] }));
+  eq("sin pedirlo, sigue yendo a la papelera como siempre", [comun.borradas, comun.movidas.length], [[], 5]);
+
+  const mala = await correr({ ...real, BORRAR_PARA_SIEMPRE: "todos" }, estado({ total: 100, huerfanos: cinco }));
+  eq("la cantidad tiene que ser un número", [mala.error.includes("BORRAR_PARA_SIEMPRE tiene que ser"), mala.reg.pedidos.length], [true, 0]);
+  const cero = await correr({ ...real, BORRAR_PARA_SIEMPRE: "0" }, estado({ total: 100, huerfanos: [] }));
+  eq("y no puede ser cero", cero.error !== null, true);
+  const ambas = await correr({ ...real, RESTAURAR: "2026-11-29" }, estado({ total: 100, huerfanos: cinco }));
+  eq("ni pedirse junto con restaurar", [ambas.error, ambas.reg.pedidos.length], ["No se puede borrar para siempre y restaurar en la misma corrida.", 0]);
 }
 
 /* ---------- Cuándo no toca nada ---------- */

@@ -34,6 +34,10 @@ on:
         description: 'Devolver a su lugar lo que la limpieza movió ese día (AAAA-MM-DD). Vacío = limpiar'
         type: string
         default: ''
+      borrar_para_siempre:
+        description: 'Borrar de verdad, SIN papelera y sin vuelta atrás, lo que sobra: la cantidad exacta de archivos que dijo la corrida en seco. Solo de Gastos y solo de gastos que ya no existen. Vacío = papelera'
+        type: string
+        default: ''
   push:
     branches: [main]
     paths:
@@ -118,6 +122,7 @@ jobs:
           EN_SECO: ${{ inputs.en_seco && '1' || '' }}
           SIN_TOPE: ${{ inputs.sin_tope && '1' || '' }}
           RESTAURAR: ${{ inputs.restaurar }}
+          BORRAR_PARA_SIEMPRE: ${{ inputs.borrar_para_siempre }}
         # `set -o pipefail`: sin eso, el paso toma el resultado de `tee`,
         # que siempre anda, y queda en verde aunque la limpieza falle.
         run: |

@@ -46,6 +46,14 @@ del bucket** → **Run workflow**:
 - **restaurar** (una fecha, `AAAA-MM-DD`): devuelve a su lugar todo lo que
   la limpieza movió ese día. Es la marcha atrás, y sirve mientras no
   pasaron los 30 días.
+- **borrar_para_siempre** (una cantidad): borra de verdad, **sin papelera y
+  sin vuelta atrás**, lo que sobra. Existe porque el usuario lo pidió el
+  29/11/2026 para 114 comprobantes de las pruebas del lector, cuyos gastos ya
+  no existían. Se escribe la cantidad exacta que dijo la corrida **en seco**, y
+  solo borra si se cumple todo: hay justo esa cantidad, todos son de Gastos
+  y la fila de **todos** ya no existe (si no se pudo comprobar, tampoco).
+  Cualquier duda y no se toca nada; con «sin tope» si pasa del tope de
+  siempre. Los domingos nunca lo usa: ahí todo sigue yendo a la papelera.
 
 ## Lo que necesita
 

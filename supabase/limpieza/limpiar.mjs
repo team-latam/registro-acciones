@@ -31,7 +31,7 @@ const TOPE = 0.25, MINIMO_PARA_EL_TOPE = 40;
 
 // Se lee al arrancar y no al cargar el archivo: así una prueba puede
 // correr el trabajo varias veces con configuraciones distintas.
-const cfg = { url: "", llave: "", seco: false, sinTope: false, restaurar: "" };
+const cfg = { url: "", llave: "", seco: false, sinTope: false, restaurar: "", borrar: "" };
 
 function leerConfiguracion(){
   // La dirección del proyecto sale de index.html: no es secreta (viaja al
@@ -48,10 +48,14 @@ function leerConfiguracion(){
   cfg.seco = process.env.EN_SECO === "1";
   cfg.sinTope = process.env.SIN_TOPE === "1";
   cfg.restaurar = String(process.env.RESTAURAR || "").trim();
+  cfg.borrar = String(process.env.BORRAR_PARA_SIEMPRE || "").trim();
   if(!cfg.url) throw new Error("Falta SUPABASE_URL.");
   if(!cfg.llave) throw new Error("Falta SUPABASE_SERVICE_ROLE_KEY.");
   if(cfg.restaurar && !/^\d{4}-\d{2}-\d{2}$/.test(cfg.restaurar))
     throw new Error(`RESTAURAR tiene que ser una fecha AAAA-MM-DD, no «${cfg.restaurar}».`);
+  if(cfg.borrar && !/^[1-9]\d{0,5}$/.test(cfg.borrar))
+    throw new Error(`BORRAR_PARA_SIEMPRE tiene que ser la cantidad de archivos que se espera borrar (un número, no «${cfg.borrar}»).`);
+  if(cfg.borrar && cfg.restaurar) throw new Error("No se puede borrar para siempre y restaurar en la misma corrida.");
 }
 
 async function pedir(camino, metodo = "GET", cuerpo){
@@ -89,42 +93,59 @@ function resumen(lista){
 // público). Distingue tres casos: la fila se borró (un gasto de prueba que se eliminó), la fila sigue pero ya no tiene comprobante, o sigue y apunta a otro archivo (el
 // comprobante se reemplazó). Si algo falla, lo dice y sigue: es información, no puede frenar la limpieza.
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
-async function queFilasSiguen(lista){
+// Cuenta, y si la consulta falla tira el error (quien pide solo para informar lo atrapa; quien lo usa para decidir no sigue sin saber).
+async function contarFilas(lista){
   const tablas = { gastos: new Map(), gastos_movimientos: new Map(), gastos_cambios: new Map() };
-  let deGastos = 0;
+  const cuentas = { deGastos: 0, borradas: 0, sinComprobante: 0, otroComprobante: 0 };
   for(const nombre of lista){
     const m = new RegExp(`^gastos/(?:(mov|cambio)-)?(${UUID})/`, "i").exec(String(nombre));
     if(!m) continue;
-    deGastos++;
+    cuentas.deGastos++;
     const tabla = m[1] === "mov" ? "gastos_movimientos" : m[1] === "cambio" ? "gastos_cambios" : "gastos";
     const id = m[2].toLowerCase();
     if(!tablas[tabla].has(id)) tablas[tabla].set(id, []);
     tablas[tabla].get(id).push(String(nombre));
   }
-  if(!deGastos) return "";
-  let borradas = 0, sinComprobante = 0, otroComprobante = 0;
-  try{
-    for(const [tabla, ids] of Object.entries(tablas)){
-      const lista50 = [...ids.keys()];
-      for(let i = 0; i < lista50.length; i += 50){
-        const tanda = lista50.slice(i, i + 50);
-        const filas = await pedir(`/rest/v1/${tabla}?select=id,archivo&id=in.(${tanda.join(",")})`);
-        const porId = new Map((Array.isArray(filas) ? filas : []).map(f => [String(f.id).toLowerCase(), f]));
-        for(const id of tanda){
-          const cuantos = ids.get(id).length, fila = porId.get(id);
-          if(!fila) borradas += cuantos;
-          else if(!fila.archivo) sinComprobante += cuantos;
-          else otroComprobante += cuantos;
-        }
+  if(!cuentas.deGastos) return cuentas;
+  for(const [tabla, ids] of Object.entries(tablas)){
+    const todos = [...ids.keys()];
+    for(let i = 0; i < todos.length; i += 50){
+      const tanda = todos.slice(i, i + 50);
+      const filas = await pedir(`/rest/v1/${tabla}?select=id,archivo&id=in.(${tanda.join(",")})`);
+      const porId = new Map((Array.isArray(filas) ? filas : []).map(f => [String(f.id).toLowerCase(), f]));
+      for(const id of tanda){
+        const cuantos = ids.get(id).length, fila = porId.get(id);
+        if(!fila) cuentas.borradas += cuantos;
+        else if(!fila.archivo) cuentas.sinComprobante += cuantos;
+        else cuentas.otroComprobante += cuantos;
       }
     }
+  }
+  return cuentas;
+}
+async function queFilasSiguen(lista){
+  try{
+    const c = await contarFilas(lista);
+    if(!c.deGastos) return "";
+    return `De Gastos (${c.deGastos}): su fila ya no existe: ${c.borradas} · la fila sigue pero sin comprobante: ${c.sinComprobante} · la fila sigue con otro comprobante (se reemplazó): ${c.otroComprobante}`;
   }catch(err){
     return `De Gastos: no pude comprobar si sus filas siguen (${String(err.message).slice(0, 120)}).`;
   }
-  return `De Gastos (${deGastos}): su fila ya no existe: ${borradas} · la fila sigue pero sin comprobante: ${sinComprobante} · la fila sigue con otro comprobante (se reemplazó): ${otroComprobante}`;
 }
 const muestra = (lista, cuantos = 20) => lista.slice(0, cuantos).map(n => `  - ${n}`).join("\n")
   + (lista.length > cuantos ? `\n  - … y ${lista.length - cuantos} más` : "");
+
+// Devuelve por qué NO se puede borrar para siempre (o "" si se puede).
+async function porQueNoBorrar(huerfanos){
+  if(huerfanos.length !== Number(cfg.borrar)) return `ahora hay ${huerfanos.length}`;
+  const ajenos = huerfanos.filter(n => !String(n).startsWith("gastos/")).length;
+  if(ajenos) return `${ajenos} no son de Gastos`;
+  let c;
+  try{ c = await contarFilas(huerfanos); }
+  catch(err){ return `no pude comprobar si sus gastos siguen (${String(err.message).slice(0, 120)})`; }
+  if(c.borradas !== huerfanos.length) return `${huerfanos.length - c.borradas} pertenecen a un gasto que todavía existe`;
+  return "";
+}
 
 async function main(){
   leerConfiguracion();
@@ -176,39 +197,60 @@ async function main(){
     return { movidos: 0, borrados: 0, frenado: true, fallas };
   }
 
+  // Borrar de verdad, sin papelera: lo pidió el usuario (29/11/2026) para los comprobantes de las pruebas del lector, cuyos gastos ya no existen. No se puede deshacer, así
+  // que solo se hace si la corrida confirma, una por una, las tres cosas que él vio: la cantidad exacta que escribió, que todos sean de Gastos y que la fila de todos haya
+  // desaparecido. Cualquier duda (o si no se pudo mirar) y no se toca nada.
+  let paraSiempre = false;
+  if(cfg.borrar){
+    const razon = await porQueNoBorrar(huerfanos);
+    if(razon){
+      console.log(`\n### ⛔ No se borró nada`);
+      console.log(`Se pidió borrar para siempre ${cfg.borrar} archivos, pero ${razon}. Se mira de nuevo en seco y se vuelve a pedir con la cantidad que diga.`);
+      process.exitCode = 1;
+      return { movidos: 0, borrados: 0, paraSiempre: 0, frenado: true, fallas };
+    }
+    paraSiempre = true;
+  }
+
   if(cfg.seco){
     if(huerfanos.length){
       const filas = await queFilasSiguen(huerfanos);
-      console.log(`\nSe moverían a papelera/${hoy}/ (${huerfanos.length}):\n${resumen(huerfanos)}${filas ? "\n" + filas : ""}\n${muestra(huerfanos)}`);
+      console.log(`\n${paraSiempre ? `Se BORRARÍAN PARA SIEMPRE, sin papelera (${huerfanos.length})` : `Se moverían a papelera/${hoy}/ (${huerfanos.length})`}:\n${resumen(huerfanos)}${filas ? "\n" + filas : ""}\n${muestra(huerfanos)}`);
     }
     if(vencidos.length) console.log(`\nSe borrarían de la papelera:\n${muestra(vencidos)}`);
     console.log(`\n(En seco: no se movió ni se borró nada.)`);
     return { movidos: 0, borrados: 0, fallas };
   }
 
-  let movidos = 0;
-  for(const nombre of huerfanos){
+  // De a mil: es lo que acepta la API por pedido.
+  const borrarDeAMil = async (lista, que) => {
+    let hechos = 0;
+    for(let i = 0; i < lista.length; i += 1000){
+      const tanda = lista.slice(i, i + 1000);
+      try{
+        const r = await pedir("/storage/v1/object/adjuntos", "DELETE", { prefixes: tanda });
+        hechos += Array.isArray(r) ? r.length : tanda.length;
+      }catch(err){ fallas.push(`borrar ${tanda.length} ${que}: ${err.message}`); }
+    }
+    return hechos;
+  };
+  let movidos = 0, borradosParaSiempre = 0;
+  if(paraSiempre) borradosParaSiempre = await borrarDeAMil(huerfanos, "para siempre");
+  else for(const nombre of huerfanos){
     try{ await mover(nombre, `papelera/${hoy}/${nombre}`); movidos++; }
     catch(err){ fallas.push(`mover ${nombre}: ${err.message}`); }
   }
-  // De a mil: es lo que acepta la API por pedido.
-  let borrados = 0;
-  for(let i = 0; i < vencidos.length; i += 1000){
-    const tanda = vencidos.slice(i, i + 1000);
-    try{
-      const r = await pedir("/storage/v1/object/adjuntos", "DELETE", { prefixes: tanda });
-      borrados += Array.isArray(r) ? r.length : tanda.length;
-    }catch(err){ fallas.push(`borrar ${tanda.length} de la papelera: ${err.message}`); }
-  }
+  const borrados = await borrarDeAMil(vencidos, "de la papelera");
 
   // Sin la lista: el registro de esta corrida es público, y cada ruta
   // nombra un posteo (docs/AUDITORIA.md, I4). Para ver cuáles, se corre en
   // seco a mano, o se mira la papelera en el panel de Supabase.
+  if(borradosParaSiempre) console.log(`\nBorrados para siempre, sin papelera: ${borradosParaSiempre}. No se pueden devolver.`);
   if(movidos) console.log(`\nMovidos a papelera/${hoy}/: ${movidos}. Se devuelven con «restaurar ${hoy}».`);
   if(borrados) console.log(`\nBorrados de la papelera (más de ${PAPELERA_DIAS} días): ${borrados}.`);
-  if(!movidos && !borrados && !fallas.length) console.log(`\nNo había nada que limpiar.`);
+  if(!movidos && !borrados && !borradosParaSiempre && !fallas.length) console.log(`\nNo había nada que limpiar.`);
   if(fallas.length){ console.log(`\nNo se pudieron hacer ${fallas.length}:\n${muestra(fallas)}`); process.exitCode = 1; }
-  return { movidos, borrados, fallas };
+  return { movidos, borrados, paraSiempre: borradosParaSiempre, fallas };
 }
 
 // Se ejecuta solo cuando se lo corre a él; importarlo desde una prueba no
