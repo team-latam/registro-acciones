@@ -1312,6 +1312,14 @@
   .gx-destino > .gx-campo{ flex:1 1 280px; min-width:0; }
   .gx-destino > .gx-acciones{ flex:0 1 auto; max-width:100%; margin:0; margin-inline-start:auto; }
   .gx-destino > .gx-acciones > button{ white-space:nowrap; }
+  /* En el celular los botones bajan debajo de la lista pero en UNA sola fila (Cancelar, Sacar una foto, Elegir los archivos), repartiéndose el ancho; si la pantalla es tan
+     angosta que ni así entran, pasan a una segunda fila en vez de cortarse. */
+  @media (max-width:560px){
+    .gx-destino > .gx-acciones{ flex:1 1 100%; margin-inline-start:0; gap:6px; flex-wrap:wrap; justify-content:stretch; }
+    .gx-destino > .gx-acciones > button{ flex:1 1 auto; padding-inline:10px; font-size:13px; }
+    .gx-destino [data-corto] > .gx-t-largo{ display:none; }
+    .gx-destino [data-corto]::after{ content:attr(data-corto); }
+  }
   /* La casilla, en su columna a la izquierda (sin la palabra: se entiende); lo abierto queda debajo, alineado
      con el resumen (lo pidió el usuario el 15/11). «Marcar todos», arriba, en la misma columna. */
   .gx-lcab{ display:flex; align-items:center; gap:4px; min-height:60px; padding:6px 6px 6px 0; }
@@ -28005,8 +28013,14 @@ function nombreDeFoto(f){
   const nombre = `Foto ${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}.${p2(d.getMinutes())}.${p2(d.getSeconds())}.${ext}`;
   try{ return new File([f], nombre, { type: f.type, lastModified: f.lastModified }); }catch(e){ return f; }
 }
-const botonDeFoto = (clase, accion, extra) => puedeSacarFoto()
-  ? `<button type="button" class="${clase}" data-action="${accion}"${extra || ""}>📷 ${t("Sacar una foto","Take a photo","Tirar uma foto","צילום קבלה")}</button>` : "";
+// `corto`: un nombre más corto para donde no hay lugar (en el celular, «¿De qué son estos comprobantes?» pone los tres botones en una fila): el texto largo se esconde
+// con CSS y el corto sale de data-corto; el nombre accesible sigue siendo el largo.
+const botonDeFoto = (clase, accion, extra, corto) => {
+  if(!puedeSacarFoto()) return "";
+  const largo = t("Sacar una foto","Take a photo","Tirar uma foto","צילום קבלה");
+  return corto ? `<button type="button" class="${clase}" data-action="${accion}" data-corto="${esc(corto)}" aria-label="${esc(largo)}"${extra || ""}>📷 <span class="gx-t-largo">${largo}</span></button>`
+    : `<button type="button" class="${clase}" data-action="${accion}"${extra || ""}>📷 ${largo}</button>`;
+};
 // Uno por uno: primero la fila (la base deja subir a la carpeta de un gasto
 // que ya es tuyo), después el archivo y al final su ruta. Si el archivo no
 // sube, la fila se borra: no queda un gasto sin comprobante a medias.
@@ -28669,8 +28683,8 @@ function renderDestinoDeSubida(){
         <select id="gxDestino" class="gx-elige"><option value="-"${D.vinculo === "-" ? " selected" : ""} disabled>${esc(t("Elegí…","Pick…","Escolha…","בחרו…"))}</option>${opcionesDeVinculo({ fecha: todayISO() }, D.vinculo === "-" ? "-" : D.vinculo).replace(esc(t("Sin vincular (la asigno después)","Not linked yet (I'll assign it later)","Sem vínculo (atribuo depois)","לא משויך (אשייך אחר כך)")), esc(t("Todavía no sé (quedan sin vincular)","I don't know yet (they stay unlinked)","Ainda não sei (ficam sem vínculo)","עוד לא יודע/ת (יישארו לא משויכות)")))}</select></label>
       <div class="gx-acciones gx-acciones-chicas">
         <button type="button" class="btn-secondary" data-action="gastos-destino-cancelar">${t("Cancelar","Cancel","Cancelar","ביטול")}</button>
-        ${botonDeFoto("btn-secondary", "gastos-destino-foto", D.vinculo === "-" ? " disabled" : "")}
-        <button type="button" class="btn-primary" data-action="gastos-destino-elegir" ${D.vinculo === "-" ? "disabled" : ""}>📎 ${t("Elegir los archivos","Choose the files","Escolher os arquivos","בחירת הקבצים")}</button>
+        ${botonDeFoto("btn-secondary", "gastos-destino-foto", D.vinculo === "-" ? " disabled" : "", t("Foto","Photo","Foto","צילום"))}
+        <button type="button" class="btn-primary" data-action="gastos-destino-elegir" data-corto="${esc(t("Archivos","Files","Arquivos","קבצים"))}" aria-label="${esc(t("Elegir los archivos","Choose the files","Escolher os arquivos","בחירת הקבצים"))}" ${D.vinculo === "-" ? "disabled" : ""}>📎 <span class="gx-t-largo">${t("Elegir los archivos","Choose the files","Escolher os arquivos","בחירת הקבצים")}</span></button>
       </div>
     </section>`;
 }

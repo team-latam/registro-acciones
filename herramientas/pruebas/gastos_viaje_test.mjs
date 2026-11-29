@@ -334,16 +334,19 @@ const b = await abrirNavegador();
 
 /* ----- «¿De qué son estos comprobantes?»: la lista y los botones en la misma línea cuando hay lugar (lo pidió el usuario el 29/11) ----- */
 for(const [nombre, opc, enLinea] of [["compu", { viewport: { width: 1280, height: 700 } }, true], ["compu ancha", { viewport: { width: 1600, height: 800 } }, true], ["hebreo", { viewport: { width: 1280, height: 700 }, lang: "he" }, true],
-    ["celular", { viewport: { width: 390, height: 800 } }, false], ["celular angosto", { viewport: { width: 340, height: 700 } }, false]]){
+    ["celular", { viewport: { width: 390, height: 800 } }, false], ["celular angosto", { viewport: { width: 340, height: 700 } }, false], ["celular en hebreo", { viewport: { width: 390, height: 800 }, lang: "he" }, false]]){
   const { p, errores } = await entrar(b, ADMIN, "Benny Rosenthal", { base: base(), ...opc });
   await tab(p, "gastos"); await p.waitForSelector(".gastos-view");
   await p.evaluate(() => document.querySelector('[data-action="gastos-destino-abrir"]').click()); await p.waitForSelector("#gxDestino"); await p.waitForTimeout(400);
   const m = await p.evaluate(() => {
     const caja = document.querySelector(".gx-destino").getBoundingClientRect(), s = document.getElementById("gxDestino").getBoundingClientRect(), bs = [...document.querySelectorAll(".gx-destino .gx-acciones button")].map(x => x.getBoundingClientRect());
     return { botones: bs.length, mismaLinea: bs.every(r => r.top < s.bottom - 2 && r.bottom > s.top + 2), mismaAltura: bs.every(r => Math.abs(r.bottom - s.bottom) <= 3 && Math.abs(r.top - s.top) <= 4),
-      debajo: bs.every(r => r.top >= s.bottom - 1), adentro: bs.every(r => r.left >= caja.left - 1 && r.right <= caja.right + 1) && s.left >= caja.left - 1 && s.right <= caja.right + 1, sinDesborde: document.documentElement.scrollWidth <= innerWidth + 1 };
+      debajo: bs.every(r => r.top >= s.bottom - 1), unaFila: new Set(bs.map(r => Math.round(r.top))).size === 1, textos: [...document.querySelectorAll(".gx-destino .gx-acciones button")].map(x => { const c = getComputedStyle(x, "::after").content; return (x.innerText.trim() + (/^"/.test(c) ? " " + c.slice(1, -1) : "")).trim(); }), adentro: bs.every(r => r.left >= caja.left - 1 && r.right <= caja.right + 1) && s.left >= caja.left - 1 && s.right <= caja.right + 1, sinDesborde: document.documentElement.scrollWidth <= innerWidth + 1 };
   });
   eq("cuadro de comprobantes, " + nombre + (enLinea ? ": la lista y los botones en la misma línea y a la misma altura" : ": no entran al lado, los botones bajan debajo de la lista"), enLinea ? [m.mismaLinea, m.mismaAltura] : [m.debajo, !m.mismaLinea], [true, true]);
+  const esperados = { "compu": ["Cancelar", "📎 Elegir los archivos"], "compu ancha": ["Cancelar", "📎 Elegir los archivos"], "hebreo": ["ביטול", "📎 בחירת הקבצים"],
+    "celular": ["Cancelar", "📷 Foto", "📎 Archivos"], "celular angosto": ["Cancelar", "📷 Foto", "📎 Archivos"], "celular en hebreo": ["ביטול", "📷 צילום", "📎 קבצים"] };
+  eq("cuadro de comprobantes, " + nombre + (enLinea ? ": los botones dicen su nombre entero" : ": cancelar, foto y archivos en UNA sola fila, con nombres cortos"), [m.unaFila, m.textos], [true, esperados[nombre]]);
   eq("cuadro de comprobantes, " + nombre + ": nada se sale del cuadro ni de la pantalla", [m.botones >= 2, m.adentro, m.sinDesborde, errores], [true, true, true, []]);
   await p.close();
 }
