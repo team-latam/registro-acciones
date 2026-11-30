@@ -786,7 +786,9 @@ que llega tarde, al final del PDF con los números que siguen. Cómo quedó cada
   - **La barra de costado**: Safari en el iPhone le impone `content-box` al campo de fecha del sistema y con
     `width:100%` medía 25 px de más. Los cuatro campos de fecha de Gastos van ahora sin la apariencia del sistema (en la
     compu se ven igual); en 320 px tampoco entraba «Tarjeta | Efectivo | Transferencia» (menos relleno adentro de los
-    botones de 360 px para abajo); y la ventana, en el celular, solo se desplaza hacia abajo. Prueba nueva:
+    botones de 360 px para abajo); en un viaje de tres destinos, «¿De qué destino?» con botones no entraba en 390 px
+    (lo vio GitHub, con la letra de un celular de verdad): se mide ya dibujado y, si no entra, va como lista; y la
+    ventana, en el celular, solo se desplaza hacia abajo. Prueba nueva:
     `herramientas/pruebas/fecha_iphone_test.mjs` (imita al iPhone). En el resto del sistema (barrido de 320 a 768 px,
     en hebreo y con letra ancha) no había otra; las dos cajas que se deslizan de costado a propósito son la semana del
     Calendario y el menú de Administración. La revisión de recortes ahora marca toda caja que se desplace para los dos

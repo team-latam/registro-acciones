@@ -30491,6 +30491,7 @@ function abrirGasto(id, desde){
   gastoReturnFocus = desde || document.activeElement;
   renderGasto();
   gastoOverlay.hidden = false;
+  destinoQueEntre();   // recién ahora se puede medir
   // El foco, en lo primero que se revisa: el concepto. En una pantalla táctil, en la ✕: si no, el teclado
   // del celular se abre solo y tapa el comprobante.
   const tactil = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
@@ -30646,7 +30647,8 @@ function renderGasto(){
     if(ds.length < 2) return "";
     const actual = ds.some(x => x.d.id === d.destinoId) ? d.destinoId : "";
     const lista = [["", textoTodoElViaje()], ...ds.map(x => [x.d.id, x.nombre])];
-    const botones = ds.length <= 3 && lista.map(x => x[1]).join("").length <= 48;
+    // Botones si son pocos y cortos; si igual no entran a lo ancho (un celular con tres destinos), lista: ver destinoQueEntre().
+    const botones = !e.destinoEnLista && ds.length <= 3 && lista.map(x => x[1]).join("").length <= 48;
     return `<div class="gx-campo"><span class="gx-et" id="gxDestEt">${t("¿De qué destino?","Which destination?","De qual destino?","מאיזה יעד?")}</span>
       <div class="gx-fila-opc">${botones ? `<div class="gx-opciones gx-seg" id="gxDestinoDe" role="group" aria-labelledby="gxDestEt">${opciones("gasto-destino", "destino", lista, actual)}</div>`
         : `<select id="gxDestinoDe" class="gx-elige" data-gcampo="destinoId" aria-labelledby="gxDestEt">${lista.map(([v, n]) => `<option value="${esc(v)}"${v === actual ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>`}
@@ -30702,6 +30704,15 @@ function renderGasto(){
     <div class="modal-actions gx-botones">${botones}</div>`;
   pintarFlechasDeGasto(vecinos);
   if(idFoco){ const x = document.getElementById(idFoco); if(x) x.focus(); }
+  destinoQueEntre();
+}
+// Lo que entra a lo ancho depende de la pantalla y de la letra, no solo de cuántas letras son: en un celular de 390 px,
+// «Todo el viaje | Guayaquil | Montañita | Quito» no entraba y corría la ventana de costado (30/11/2026). Se mide ya
+// dibujado y, si los botones de «¿De qué destino?» no entran, la misma pregunta va como lista (como con cuatro destinos).
+function destinoQueEntre(){
+  const e = gastoEdit, s = document.getElementById("gxDestinoDe");
+  if(!e || e.destinoEnLista || gastoOverlay.hidden || !s || !s.classList.contains("gx-seg")) return;
+  if(s.scrollWidth > s.clientWidth + 1){ e.destinoEnLista = true; renderGasto(); }
 }
 // ---- Pasar al gasto de al lado sin cerrar (lo pidió el usuario el 16/11) ----
 // Los de la misma lista que se está mirando, en el mismo orden: «Revisar en lista», «Sin vincular» o la rendición.
