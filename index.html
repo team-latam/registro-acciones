@@ -25837,6 +25837,9 @@ let gastosSeccion = "rendir";           // rendir | rendiciones | cuenta | aprob
 let gastosAbierta = null;               // la rendición que se mira (su id, o "sin" = los sin vincular)
 let gastoEdit = null;                   // la ventana de un gasto: { id, d, guardando, error, faltan, comentario }
 let gastoReturnFocus = null;
+// Mientras renderGasto() cambia el cuerpo de la ventana: el navegador le avisa («focusout») al campo que tenía el foco que lo van a sacar, y eso no es la persona
+// pasando de largo por ese campo (auditoría del 30/11/2026, K2).
+let gastoDibujando = false;
 let gastosSubida = null;                // la subida en curso: { total, hechos, repetidos, fallas, corriendo }
 let gastosSubidaDestino = null;         // a qué rendición van los que se están subiendo
 let gastosCuentaDe = "";                // un admin puede mirar la cuenta de otra persona
@@ -25946,7 +25949,6 @@ let gastosDrive = { estados: new Map(), ajustes: null, cargado: false, cargando:
   ejemplos: null, ejemplosCargando: false, anteriores: null, copiando: false, error: "", consultados: new Set(), enCurso: new Set(), aviso: "" };
 const gastosDriveNuevo = () => ({ estados: new Map(), ajustes: null, cargado: false, cargando: false, editando: false, link: "", comprobando: false, resultado: "",
   ejemplos: null, ejemplosCargando: false, anteriores: null, copiando: false, error: "", consultados: new Set(), enCurso: new Set(), aviso: "" });
-const driveActivo = () => !!(gastosDrive.ajustes && gastosDrive.ajustes.activo);
 // Lee cómo va la copia de cada gasto (cada uno ve lo suyo; un admin, todo) y, si es admin, los ajustes. Sin esperar: una falla acá no
 // rompe Gastos (queda sin marcas).
 async function cargarGastosDrive(){
@@ -30670,7 +30672,8 @@ function renderGasto(){
     ? `<div class="gx-campo gx-ancho"><span class="gx-et" id="gxTipoEt">${t("Tipo","Type","Tipo","סוג")}</span>
         <div class="gx-opciones" id="gxTipo" role="group" tabindex="-1" aria-labelledby="gxTipoEt"${mal("tipo")}${marca("tipo")}>${opciones("gasto-tipo", "tipo", tipos.map(x => [x.key, x.label]), d.tipo)}</div></div>`
     : campo(t("Tipo","Type","Tipo","סוג"), `<select id="gxTipo" data-gcampo="tipo"${mal("tipo")}${marca("tipo")}><option value="">${esc(t("Elegí…","Pick…","Escolha…","בחרו…"))}</option>${tipos.map(x => `<option value="${esc(x.key)}"${x.key === d.tipo ? " selected" : ""}>${esc(x.label)}</option>`).join("")}</select>`, true);
-  document.getElementById("gastoBody").innerHTML = `
+  gastoDibujando = true;
+  try{ document.getElementById("gastoBody").innerHTML = `
     <button type="button" class="close" data-action="gasto-cerrar" aria-label="${esc(t("Cerrar","Close","Fechar","סגירה"))}">✕</button>
     <h2 id="gastoTitle" class="gx-oculto">${editable ? t("Revisar el gasto","Check the expense","Revisar a despesa","בדיקת ההוצאה") : t("El gasto","The expense","A despesa","ההוצאה")}</h2>
     <div class="gx-cabecera">${gxChip(estadoDeGasto(estadoVisible(g)))}
@@ -30714,7 +30717,7 @@ function renderGasto(){
       </div>
     </div>
     ${navCelular(vecinos)}
-    <div class="modal-actions gx-botones">${botones}</div>`;
+    <div class="modal-actions gx-botones">${botones}</div>`; }finally{ gastoDibujando = false; }
   pintarFlechasDeGasto(vecinos);
   if(idFoco){ const x = document.getElementById(idFoco); if(x) x.focus(); }
   altoDelConcepto();
@@ -31405,6 +31408,7 @@ document.getElementById("gastoOverlay").addEventListener("input", e => { if(gast
 // Pasar por un campo dudoso del lector y salir sin cambiarlo es darlo por bueno (lo pidió el usuario el 19/11): deja
 // de marcarse y de preguntarse al confirmar. Escribir en él ya lo hacía; esto cubre el caso de que estaba bien.
 document.getElementById("gastoOverlay").addEventListener("focusout", ev => {
+  if(gastoDibujando) return;   // lo sacó un re-dibujado de la ventana, no la persona (y tocar el DOM acá, en medio del innerHTML, tira NotFoundError en algunos Chromium)
   const el = ev.target, e = gastoEdit;
   if(!e || !el || !el.hasAttribute || !el.hasAttribute("data-duda") || !el.dataset.gcampo) return;
   el.removeAttribute("data-duda");

@@ -773,6 +773,34 @@ for(const [quien, nombre, gastos, rotulo] of [[ANA.email, ANA.name, { prendido: 
   await p.close();
 }
 
+/* ---------------- Un re-dibujado de la ventana con el foco en un campo dudoso NO lo da por bueno (auditoría 30/11, K2) ----------------
+   Cuando la ventana se vuelve a dibujar sola (el lector termina, llega una firma, otra pestaña toca el gasto) con el cursor en el campo que
+   el lector marcó como dudoso, el navegador le avisa al campo que perdió el foco al sacarlo, y el aviso del formulario («pasar por el campo
+   lo da por bueno») lo tomaba por la persona: la marca amarilla desaparecía sola. En el Chromium de GitHub, además, ese aviso movía el
+   aviso amarillo en medio del re-dibujado y tiraba «NotFoundError … innerHTML … blur» (frenó una publicación el 29/11). */
+{
+  const base = datos({ prendido: true });
+  const g1 = base.gastos.find(g => g.id === "gx1");
+  Object.assign(g1, { concepto: "Uber a Reunión", tipo: "transporte", monto: 51.13, moneda: "MXN", archivo: "gastos/gx1/ticket.pdf", archivo_nombre: "ticket.pdf", archivo_tipo: "application/pdf", lectura: { fuente: "lector", campos: ["monto", "moneda"], dudas: ["monto"] } });
+  const { p, errores } = await entrar(b, ADMIN, PERS[0].name, { viewport: vp, base });
+  await irGastos(p); await abrirRen(p, "ren_mvd"); await p.waitForTimeout(150);
+  await p.click('[data-action="gasto-abrir"][data-id="gx1"]'); await p.waitForSelector("#gastoOverlay:not([hidden])"); await p.waitForTimeout(200);
+  // El comprobante tarda en llegar (a un celular le pasa): la lectura termina cuando la persona ya está en el campo.
+  await p.route(/\/storage\/v1\/object\/sign\//, async r => { await new Promise(t => setTimeout(t, 700)); await r.fulfill({ contentType: "image/png", body: PNG }).catch(() => {}); });
+  // «Leer el comprobante» (click() de JavaScript, que no mueve el foco) con el cursor en el monto dudoso: la ventana se dibuja dos veces con el cursor ahí
+  // (al arrancar y cuando la lectura termina; acá falla, no hay lector). El aviso de «salió del campo» de la primera ensuciaba lo que dibujaba la segunda.
+  eq("hay «Leer el comprobante» en la ventana", await p.evaluate(() => !!document.querySelector('[data-action="gasto-leer"]')), true);
+  await p.focus("#gxMonto");
+  await p.evaluate(() => { document.querySelector('[data-action="gasto-leer"]').click(); });   // dibuja la ventana («Leyendo…») con el cursor en el monto
+  await p.waitForTimeout(1000);                                                                  // …y otra vez cuando la lectura termina
+  eq("un re-dibujado con el foco en el monto dudoso deja la marca y el aviso, y el foco donde estaba", await p.evaluate(() => [!!document.querySelector("#gxMonto[data-duda]"), !!document.querySelector(".gx-duda-ok"), document.activeElement && document.activeElement.id]), [true, true, "gxMonto"]);
+  // Y lo de siempre sigue: pasar por el campo (Tab) sin cambiarlo lo da por bueno.
+  await p.press("#gxMonto", "Tab"); await p.waitForTimeout(100);
+  eq("…y pasar por el campo después sí lo da por bueno", await p.evaluate(() => [!!document.querySelector("#gxMonto[data-duda]"), !!document.querySelector(".gx-duda-ok")]), [false, false]);
+  eq("sin errores de página", errores, []);
+  await p.close();
+}
+
 /* ---------------- Lo propio lo aprueba otro admin (D17) y lo observado se ve al devolver (D18), 19/11 ---------------- */
 {
   const base = datos({ prendido: true });
