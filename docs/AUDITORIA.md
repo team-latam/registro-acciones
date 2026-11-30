@@ -10,6 +10,9 @@
 > **24/11/2026:** hay una auditoría completa más nueva, al final de este documento (**código H**, decisiones D28 y D29). Lo de acá
 > arriba sigue vigente: Y12 (sin conexión) quedó en «nada por ahora».
 
+> **30/11/2026:** y otra más nueva todavía, también al final (**código K**, decisiones **D30 a D33**): la completa de después de la copia a Drive de
+> Gastos, los viajes con varios destinos y la limpieza del bucket. Lo que sigue abierto está en su sección «Lo que sigue abierto».
+
 Pedido del usuario (20/11): **una revisión completa de todo el sistema**, con la
 crítica de diseño de `/impeccable` y la auditoría interna, buscando lo que no se
 veía «por estar tan metidos en la propia experiencia» y lo que depende de que el
@@ -401,3 +404,82 @@ sesión de quien llama; los workflows de las pruebas no usan secretos). Lo encon
 - **El recorrido de bienvenida** cuenta el sistema de hoy; Administración (y con él Brújula) queda afuera a propósito (`TOUR_SIN_PASO`).
 - **La carga**: 535 KB comprimidos (bajo el límite de 600); en un celular 4 veces más lento el primer posteo aparece a 1,2 s.
 
+---
+
+## Agregado: auditoría completa (30/11/2026) — código K
+
+Pedido del usuario (30/11): «una revisión completa del sistema». Sobre `c6421bf` de `main` (47 commits desde la anterior, `68f9966`: **Gastos etapa 2** —la copia de los comprobantes a Drive—, **viajes con varios
+destinos**, un solo botón para subir en el celular, la ventana del gasto en el iPhone y sus flechas, la **limpieza del bucket** con «borrar para siempre», el rompe-código del SQL de Gastos y el teclado).
+El detalle de cómo se midió cada cosa: `docs/informes/2026-11-30-completa.md`.
+
+**Las herramientas completas:** **6.182 comprobaciones de la app** (2 en rojo, las dos del sandbox: faltaba bajar `esbuild`, que GitHub baja solo; ya instalado, `achicar_test` y `csp_publicada_test` dan
+verde, 28 comprobaciones más), **2.181 de la base**, Calendar y copias en verde; **734 pantallas en 13 combinaciones** de tamaño, idioma y oscuro **sin un solo recorte**; datos variados con dos semillas (1.500 y
+800 actividades: el Inicio se dibuja en 19 a 43 ms); la carga: el primer posteo aparece a los **0,24 s** (compu), **0,97 s** (celular 4 veces más lento) y **1,5 s** (6 veces); lo que se publica pesa **553 KB**
+comprimidos (límite 600; el 24/11 eran 535); masa crítica sin hallazgos (la app se abrió 29 veces para medir). A mano, porque lo nuevo toca la base, una función de Supabase, un workflow y la limpieza que usa la llave
+de servicio: la base nueva (`31` y `32`), la función `gastos-drive` entera, la limpieza con «borrar para siempre», cada dato nuevo que entra al HTML, los workflows y sus corridas, las ramas, el recorrido de
+bienvenida y capturas de Gastos (compu, celular de 390 y de 320 px, en hebreo y en oscuro). Todo con la app de mentira; ningún dato real salió de acá.
+
+**Nada urgente.** La seguridad no cambió para mal: las tres tablas nuevas y las diez funciones nuevas de la base deciden con la sesión de quien llama, la función `gastos-drive` no usa llave de servicio y la
+limpieza solo borra de verdad lo que se le confirma. Lo encontrado:
+
+| # | Qué | Nivel | Quién |
+|---|---|---|---|
+| K1 | **En Gastos › Copia a Drive, un comprobante que queda en «Sin copiar» no se puede volver a copiar.** «Reintentar ahora» y «Copiar también lo anterior» piden a la base solo los «pendientes» (`gastos_drive_por_copiar`: `coalesce(d.estado,'pendiente') = 'pendiente'`); el «error» (lo que alguien tiene que arreglar) se queda así para siempre. Y el error más probable del primer uso —la cuenta de Gastos todavía sin permiso de Editor en «Registro»— es justo de los que **no** se reintentan solos (403 y 404 marcan «error», no «pendiente»). Además la tarjeta «Cómo va» dice siempre lo mismo («Revisá que la cuenta de Gastos sea Editor de «Registro»») aunque el motivo sea otro (un archivo de más de 25 MB, un gasto sin fecha…), y la marca de cada gasto solo dice «☁ Sin copiar». **Hoy no debería pasar nada**: según los documentos el interruptor sigue apagado (de fábrica lo está) y todavía no se copió ningún comprobante (no lo puedo mirar en la base real); pasa en la primera prueba real. | importante | **usuario** (D30) |
+| K2 | **Gastos: si la ventana del gasto se vuelve a dibujar con el cursor en un campo que el lector marcó como dudoso, la marca amarilla se pierde sola** (se da por revisado el campo sin que nadie lo toque), y en el Chromium de GitHub el mismo cruce tiró un error de página (`NotFoundError … innerHTML … blur`): `gastos_test` dio rojo solo en `main` y **«Publicar el sitio» no publicó `d616602`** (29/11; el commit siguiente salió verde, sin que nadie arreglara nada). Reproducido acá: con el cursor en el monto dudoso y la lectura del comprobante terminando después, la marca desaparece. ~~Era del aviso de «salió del campo» del formulario, que tomaba por la persona lo que hacía el propio dibujado.~~ ✅ 30/11, **en la rama, sin subir a `main` hasta tu OK (Gastos, D33)**: una bandera (`gastoDibujando`, con `try/finally`) hace que el aviso ignore lo que causa el dibujado. `gastos_test` (415 comprobaciones; falla contra el código de antes: «un re-dibujado con el foco en el monto dudoso deja la marca y el aviso») | medio | Claude (con tu OK por ser Gastos) |
+| K3 | ~~**Ficha de un país (escritorio): una ciudad o una institución de la Agenda de una sola palabra larguísima estira la columna del costado y le suma una barra de desplazamiento de costado** (529 px dentro de 320; el nombre se cortaba contra el borde de la tarjeta «Ciudades» y el «2 ›» quedaba escondido). La encontró `datos` con la segunda semilla (la primera no lo tenía). Es la causa de siempre: `.fl-hijo` es una grilla `1fr auto` y `1fr` no baja del ancho de la palabra más larga.~~ ✅ 30/11: `minmax(0,1fr)` y `overflow-wrap:anywhere` en esas filas. `ficha_palabra_larga_test` (de 15 a 37 comprobaciones; falla contra el código de antes en 8, en 1280, 1024 y hebreo) | medio | Claude |
+| K4 | Código muerto: ~~`driveActivo` (una línea de la copia a Drive que nadie usaba; borrada en la rama, con K2)~~; y **`f.pendiente` de `cuentaDe`** sigue como lo dejó H11 (se calcula y no se lee; se saca con tu OK, D33) | bajo | Claude |
+| K5 | `npm ci` avisa en cada publicación «**1 moderate severity vulnerability**»: es `esbuild` 0.24.2, la herramienta que achica la página (aviso GHSA-67mh-4wv8-2f99). **No nos afecta:** el aviso es de su servidor de desarrollo (`esbuild --serve`), que no usamos (solo lo corremos para achicar). Pero queda un aviso amarillo permanente, y arreglarlo es subir de versión (npm propone 0.28.2), cambiando lo que arma el sitio: lo cubren `achicar_test` (recorre las 52 pantallas con las dos versiones) y `csp_publicada_test` | bajo | **usuario** (D31) |
+| K6 | **El registro público de la limpieza lista hasta 30 rutas de archivos cuando frena por el tope** (el domingo 29/11 lo hizo: 114 de 175 archivos). Son identificadores y la hora de subida, **sin nombres de nadie**, y el bucket es privado; pero la propia herramienta dice «el registro de esta corrida es público» y evita listar. Ahora que `resumen()` ya cuenta por carpeta, por día y por si la fila existe, la lista de rutas sobra | bajo | **usuario** (D32) |
+| K7 | **Los documentos de Gastos dicen «en la rama, sin subir a `main` hasta el OK» en cinco lugares** (etapa 2, viajes con varios destinos, las estadísticas, el análisis y el importador), pero la copia a Drive (`31-gastos-drive.sql`, la función `gastos-drive` y la pantalla) y los viajes (`32-gastos-destinos.sql`) **ya están en `main` desde el 28/11** (esa noche corrieron «Base de datos» y «Funciones de Supabase» sobre `479f6d3`, en verde; ese trabajo aplica el SQL a la base real después de probarlo). **No encuentro anotado tu OK para esas dos partes** (sí el del 30/11 para la ventana del iPhone). Si lo diste en el chat, hay que corregir el texto; si no, es la regla fija del módulo. ~~`docs/ESTADO.md` decía de la auditoría y del módulo cosas de hace diez días~~ ✅ 30/11: al día | medio | **usuario** (confirmar) |
+| K8 | ~~Herramientas: nueve falsas alarmas de «teléfono» (los UUID de las pruebas de Gastos), tres de «el foco no vuelve» (el foco vuelve al «+», que es lo correcto desde H10), dos correos inventados, un «1 destinos» imposible (un viaje tiene 2 o más) y `masa` sin un dato de lo que midió~~ ✅ 30/11: `seguridad` ignora lo que cae en un UUID (y sigue viendo teléfonos con forma de teléfono), `pantallas` acepta `#fabMain` como retorno del menú «+», `masa` deja cuántas veces abrió la app, y lo demás en `conocidos.json` | bajo | Claude |
+| K9 | Dato: **la limpieza programada del domingo 29/11 salió en rojo** (el freno del tope: 114 de 175 archivos de las pruebas del lector, 15 al 20/11, de gastos que ya no existen) y el mismo día lo resolviste con «borrar para siempre» (varias corridas a mano): el bucket pasó de **175 a 61 archivos** y la última corrida en seco (29/11, 16:34 en Argentina) dice 0 sobrantes. La cuenta de lo que borra de verdad (la cantidad exacta, que todo sea de Gastos y que la fila de todos ya no exista) está bien hecha; no hay nada que cambiar | dato | — |
+| K10 | Dato: **ocho ramas de sesiones anteriores** (`claude/…`, de entre el 19 y el 30/11) siguen en GitHub, y **ninguna tiene un solo commit que `main` no tenga** (comprobado una por una con la historia completa): se pueden borrar todas. La de esta sesión se suma a la lista | dato | **usuario** (borrarlas: https://github.com/team-latam/registro-acciones/branches) |
+
+### Seguridad, a mano
+
+| Qué se miró | Resultado |
+|---|---|
+| **La base nueva** (`31-gastos-drive.sql`, `32-gastos-destinos.sql`) | Las tres tablas nuevas con RLS y sin permisos de escritura directos; los ajustes solo del admin (el fijo o el de rol; Finanzas no); de las diez funciones, las ocho que corren con permisos de la base (`security definer`) tienen `search_path` fijo, y ninguna se puede llamar sin sesión (`anon` sin `execute`); `gastos_drive_marcar` comprueba que quien llama pueda ver ese gasto; un viaje solo se arma desde la rendición propia y abierta. La suite SQL entera en verde (2.181). Sin cambios que hacer |
+| **La función `gastos-drive`** | Lee la sesión de quien llama y le pregunta a la base qué puede hacer (devuelve «no existe» si el gasto no es suyo ni de un gestor); lee el comprobante del bucket con **esa misma sesión**; el destino sale de la base, no del navegador; cada texto que va a una consulta de Drive está validado o escapado (el ID de carpeta y el del gasto, por patrón; los nombres, con comilla escapada); 25 MB de tope; la cuenta de servicio es solo de Gastos. `verify_jwt = false` está bien porque la base decide |
+| **Lo que sale a la pantalla** | Cada interpolación nueva de `index.html` sin `esc()` es un número, un texto fijo traducido o una lista de nombres que se escapa al armarse (`opciones()`, `unirNombres` → `esc()` en cada uso) |
+| **La limpieza del bucket** (`borrar_para_siempre`) | Solo `main` y el entorno `produccion`; lo que se escribe a mano entra por una variable (no queda pegado en el comando); exige la cantidad exacta, que todos los archivos sean de Gastos y que la fila de **todos** ya no exista; si no se pudo comprobar, no toca nada. La gracia de 2 días la decide la base, así que un archivo recién subido no se confunde con un huérfano |
+| **Los workflows** | `funciones.yml` suma la llave `GOOGLE_CUENTA_GASTOS` con el mismo cuidado que las otras (se enmascara, se revisa sin imprimirla, se publica `gastos-drive` y se comprueba que no atienda a cualquiera); permisos de solo lectura; llaves solo desde `main` |
+| **Lo que sale a servicios de afuera** | Nada nuevo en la página (ni servidores, ni scripts, ni almacenamiento). Lo nuevo es que los comprobantes de Gastos se copian a **Google Drive** del equipo con una cuenta de servicio propia: ya decidido por el usuario (25 y 28/11), apagado hasta que un admin lo prenda |
+| **Decisiones de diseño que quedan anotadas** (no son defectos) | (a) cualquier persona con Gastos abierto puede leer el ID de la carpeta «Registro» llamando a `gastos_drive_destino` con un gasto suyo (la función no usa llave de servicio, así que el ID tiene que pasar por la sesión; sin permiso en Drive el ID no abre nada). (b) una persona puede marcar su **propio** gasto como «copiado» con un ID cualquiera por la función `gastos_drive_marcar`; la app no lee ese ID para nada. (c) si dos aparatos abren Gastos a la vez, un mismo comprobante podría subirse dos veces (la revisión de «ya está» y la subida no son un solo paso); cada archivo lleva marcado de qué gasto es, así que se ve |
+| **Privacidad** | Nada guarda más de las personas. El registro público de la limpieza no trae nombres (K6) |
+
+### Lo que se midió y está bien
+
+- **La app a cualquier escala** (equipo vacío, chico y de 45 personas con 3.000 actividades), con dos personas editando lo mismo, «Atrás», borradores, buscador y toques: `masa` sin hallazgos.
+- **Las pantallas nuevas**: la tarjeta «Copia a Drive» (compu y celular, claro, oscuro y hebreo), la ventana del gasto con las flechas abajo y el nombre entero (390, 661 de alto y 320 px, en hebreo y oscuro: sin barra de costado, flechas espejadas), el recorrido de bienvenida (el paso de Gastos ya cuenta los viajes con varios destinos).
+- **Publicación**: «Publicar el sitio» salió verde para `fbc6564` (cuatro partes de ~2,5 min cada una, 4 minutos en total), con «Pages publica con: workflow»; «Base de datos», «Funciones de Supabase», Calendar y copias en verde; la limpieza, ya limpia.
+- **Lo que el rompe-código ya midió** (hoy no se volvió a correr): Brújula (99 %), la cuenta de Gastos (96 %), el SQL de Gastos (95 %), la copia a Drive (97 % la pieza, 99 % la función).
+
+### Para el usuario
+
+| # | Qué | Opciones (la recomendada primero) |
+|---|---|---|
+| D30 | **¿Cómo volvemos a copiar lo que quedó «sin copiar»?** (K1) | **A**: un botón «Reintentar» al lado de «sin copiar» (vuelve a pedir esos gastos) y que cada «sin copiar» diga **su motivo** («falta el permiso de Editor en «Registro»», «el archivo pesa más de 25 MB», «falta la fecha»…). **B**: lo de A, y además que lo de permisos se reintente solo cada hora. **C**: dejar como está (se arreglaría a mano en la base) |
+| D31 | **¿Subimos `esbuild` para que desaparezca el aviso de seguridad?** (K5) | **A**: sí: versión nueva, exacta, con la huella del `package-lock.json` y las dos pruebas de lo publicado. **B**: dejarlo (no nos afecta) |
+| D32 | **¿Dejamos solo cantidades en el registro público de la limpieza?** (K6) | **A**: sí, sin la lista de rutas (el informe ya cuenta cuántos hay por carpeta, por día y si el gasto existe). **B**: dejar como está |
+| D33 | **¿Subimos a `main` lo de Gastos que está en la rama?** (K2 y `driveActivo`; sin cambios que se vean) | **A**: sí, subilo (K2 está probado y falla sin el arreglo). **B**: esperar y subirlo junto con lo de D30. Y confirmame si diste el OK para subir la copia a Drive y los viajes el 28/11 (K7) |
+
+### Lo que no pude verificar desde acá
+
+- **La base real**: «Verificar los permisos» (Actions → Run workflow, a mano, solo lee) todavía no se corrió contra `28`, `29`, `31` ni `32`; desde acá la base de verdad no se toca.
+- **Una copia real a Drive**: según los documentos el interruptor sigue apagado; la primera es la prueba que sigue (pegar «Registro», mirar «Así se copiaría», prender). **Conviene hacerla recién cuando K1 esté resuelto**, porque el primer fallo de permisos queda sin salida.
+- **Los Settings de GitHub**: Pages → Source en «GitHub Actions» (el registro de la última publicación dice «Pages publica con: workflow»: está bien); Actions → Workflow permissions en «Read»; Code security → Secret scanning y Push protection prendidos.
+- **Los avisos amarillos de las corridas**: GitHub no deja bajar los registros completos desde acá; leí el de la última publicación (el módulo `punycode` en desuso, de la acción `deploy-pages`, y el de `npm`, K5). Tampoco pude mirar si hay versiones nuevas de las acciones fijadas.
+- **Las traducciones**: 3.665 textos en cuatro idiomas (391 más que el 20/11: Gastos, la copia a Drive, los viajes y el celular) sin lectura de una persona. Vale lo mismo que antes: alguien que lea hebreo y portugués, antes de que el equipo vea Gastos entero.
+- **Un teléfono de verdad** (D8): el botón único de subir, la hoja de Android y el iPhone se probaron con teléfonos imitados.
+
+### Lo que sigue abierto
+
+**R12** (el ensayo completo de restauración), **D8**, el pedido a GitHub de borrar las copias sueltas del 24/10 (ticket 4899727), **T9**, el logo en el video y en las diapositivas, **H6** (los puntos de cada
+persona en Brújula: «no, por ahora») y **un solo admin** (conviene un segundo; lo decide el usuario, sin código).
+
+### Cómo quedó
+
+Esta auditoría arregló K3 y las herramientas el mismo 30/11 y lo subió a `main`; K2 y el código muerto quedan **en la rama, con su prueba**, esperando tu OK (Gastos, D33), y K1, K5 y K6 esperan tus
+decisiones (D30 a D32). Nuevas pruebas: `ficha_palabra_larga_test` (ciudades) y `gastos_test` (el re-dibujado con el cursor en un campo dudoso). Herramientas: `seguridad` (UUID), `pantallas` (`RETORNO`) y `masa`
+(deja un dato); `conocidos.json` con tres entradas más; cuatro patrones nuevos en `RECURRENTES.md`, y una línea en `METODO.md` (bajar `esbuild` antes de correr en una máquina nueva).

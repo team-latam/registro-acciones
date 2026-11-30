@@ -54,6 +54,8 @@ no se vuelve a proponer.
    `conocidos.json` (lo ya revisado y aceptado).
 2. **Correr las herramientas.** `./herramientas/auditoria/correr.sh` (o `RAPIDO=1`).
    Deja `herramientas/auditoria/salida/<fecha>/informe.md`.
+   **Antes, en una máquina nueva** (el sandbox de Claude Code lo es en cada sesión): `cd herramientas/publicar && npm ci --ignore-scripts`. Sin `esbuild`,
+   `achicar_test` y `csp_publicada_test` dan «no llegó a dar un resultado» (rojo del entorno, no de la app) y `codigo` no puede medir el peso de lo que se publica.
 3. **Verificar cada hallazgo.** Una herramienta marca candidatos, no
    verdades. Cada uno se mira en el código o en una captura. Si es un
    falso positivo: o se mejora la herramienta (lo mejor), o se anota en

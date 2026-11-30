@@ -803,3 +803,37 @@ tarda unos cientos de milisegundos. *Se detecta:* solo en GitHub (no se reproduc
 corridas a la vez). *Regla:* una comprobación sobre algo que la app hace **después** de guardar (el foco,
 un aviso, la lista) espera a que ocurra (`hasta(...)`), no lo exige en el acto; y si la espera revela
 que la app no se recupera sola cuando tarda, la app también reintenta (`cerrarGasto` ahora lo hace). Pasó también con la posición de la ventanita de «+ Responsable» en el celular (24/11/2026, `pasos_responsable_test`: se medía apenas abierta, con la página todavía desplazándose): se volvió a medir hasta que quedara quieta, y **volvió a fallar (25/11/2026, commit 518fcbd): no era la medición sino la app** —si la página se movía justo después de abrirla, la ventanita quedaba donde se había ubicado y el botón se iba—; ahora, dentro de esos 400 ms, la ventanita sigue al botón (`pasos_responsable_test`, bloque «Un desplazamiento que termina justo después de abrirla», falla con el código de antes con el mismo `[false,12,12]` de GitHub). *Regla:* un fallo que solo aparece en GitHub y que arreglar la espera no cura, es una carrera de la app: se la reproduce moviendo la página a propósito. Y con las tres invitaciones seguidas de Brújula (`brujula_test`, mismo día: una pausa fija de 0,7 s; ahora espera de verdad hasta que aparece «Listo en 2 de 3»).
+
+## Agregado en la auditoría completa (30/11/2026)
+
+**Un aviso de «salió del campo» que toma por la persona lo que hizo un re-dibujado** (docs/AUDITORIA.md, K2). En la ventana del gasto, el campo que el lector marcó como dudoso se da por revisado
+cuando la persona pasa por él y sale sin cambiarlo (un `focusout` del formulario). Pero cuando la ventana se vuelve a dibujar sola (`innerHTML`) con el cursor en ese campo, el navegador también
+avisa que el campo perdió el foco, y el formulario lo tomaba como la persona: la marca amarilla se perdía **en el dibujado siguiente** (el nuevo ya se había armado con la marca) y, en el Chromium de
+GitHub, el aviso tocaba el DOM en medio del `innerHTML` y tiraba «NotFoundError … innerHTML … blur»: `gastos_test` dio rojo solo en `main` y «Publicar el sitio» no publicó `d616602` (29/11). *Por qué:*
+una pantalla que se re-dibuja entera y un manejador de foco que cuenta como acción lo que es un efecto del dibujado; con los datos de prueba nunca hay un dibujado asíncrono con el cursor en un
+campo. *Se detecta:* un fallo que aparece una vez en GitHub y no en la rama es una carrera: se reproduce con el cursor puesto **antes** de provocar el dibujado (`click()` de JavaScript no mueve el
+foco) y con la respuesta lenta (`p.route` con demora) para que el dibujado caiga después; hay que mirar el **segundo** dibujado, no el primero. *Regla:* todo manejador de `focusout`/`blur` de una
+zona que se re-dibuja con `innerHTML` ignora los avisos que causa el propio dibujado (una bandera `gastoDibujando` con `try/finally`) y nunca toca el DOM de la zona mientras la están cambiando.
+
+**Una palabra larga, otra vez — y por la misma causa de siempre: `1fr`** (K3; antes: chips, «Lugares», «Lectura rápida», V1). La tarjeta «Ciudades» de la ficha de un país es una grilla `1fr auto`: `1fr`
+es `minmax(auto, 1fr)` y no baja del ancho de la palabra más larga, así que una ciudad o una institución de la Agenda escrita como una sola palabra empujaba la columna del costado de 320 a 529 px y le
+sumaba una barra de desplazamiento horizontal. La encontró `datos` con la segunda semilla (la primera no la tenía: **el azar de cada semilla destapa cosas distintas, por eso se corren dos**).
+*Regla:* en una grilla con texto escrito por alguien, `minmax(0,1fr)` (nunca `1fr` solo) y `min-width:0; overflow-wrap:anywhere` en el texto; en `flex`, `min-width:0`. Al buscar «dónde más», mirar todo
+`grid-template-columns` que lleve `1fr` con texto de alguien adentro.
+
+**Un estado de error sin salida** (K1). La copia de un comprobante a Drive que falla por algo que alguien tiene que arreglar queda en «error» (la base lo dice: «lo arregla un admin y lo reintenta a
+mano»), pero **ningún botón lo reintenta**: «Reintentar ahora» y «Copiar también lo anterior» piden solo los «pendientes». Y el error más probable del primer uso (la cuenta de Gastos sin permiso de
+Editor en «Registro») es justo de los que no se reintentan solos. *Por qué:* cada estado se probó por separado (el error se marca, el pendiente se reintenta); nadie probó el camino **error → se arregla la causa
+→ vuelve a andar**. *Regla:* todo estado final que «lo arregla una persona» trae el botón que lo vuelve a intentar, y la prueba hace el camino entero: provoca el error, arregla la causa, reintenta, y comprueba
+que sale. Y el mensaje dice el motivo que guardó la base, no uno solo para todos.
+
+**Una herramienta que lee un identificador como teléfono** (nueve falsas alarmas el 30/11: los UUID de las pruebas de Gastos, que son grupos de cifras separados por guiones). *Regla:* lo que cae
+adentro de un UUID (o del principio de uno: algunas pruebas lo arman por partes) no se mira (`seguridad.mjs`); el teléfono con la forma de teléfono («+54 9 351 …») sigue saltando.
+
+**Un cambio de dónde cae el foco que la herramienta toma por un defecto** (3 falsas alarmas el 30/11). Desde el 24/11 (H10) el menú del «+» tiene sus acciones escondidas (`visibility:hidden`) cuando está cerrado;
+al cerrar «Nuevo evento» el foco vuelve al «+» (`#fabMain`), que es lo correcto, y `pantallas` esperaba el ítem del menú. *Regla:* cuando se mueve a dónde vuelve el foco, se actualiza la herramienta en la misma
+tanda (`RETORNO` en `pantallas.mjs`).
+
+**Una herramienta con cero hallazgos y sin un dato** (`masa`, 30/11: «0 hallazgos» en 25 segundos, sin nada que diga qué midió; era verdad, pero no se podía saber). Se verificó rompiendo a propósito la columna del costado
+(`INDEX=` con una copia rota: dio los 2 hallazgos) y ahora `masa` deja un dato con cuántas veces abrió la app (29) y un «importante» si fueron cero. *Regla:* ya estaba («Una herramienta que da “0 hallazgos” sin decir qué midió»);
+faltaba cumplirla en `masa`.

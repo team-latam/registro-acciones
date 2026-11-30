@@ -15,11 +15,11 @@ En `docs/` (el índice, `docs/README.md`):
 - `QUE-GUARDAR.md`: qué tener a mano para reconstruir.
 - `DOMINIO.md`: el plan, no ejecutado, de mudar el sitio a un dominio
   propio si `*.github.io` vuelve a bloquearse en Argentina.
-- `AUDITORIA.md`: la última auditoría (20/11/2026, completa, con la mirada de
-  la masa crítica; códigos Y y D20 en adelante); el detalle en `informes/`, y
-  las anteriores (la del 28/10, la del 24/10 con énfasis en seguridad, la completa del
-  10/10, la del 6/10, la de lo nuevo del 7/10 y la de la Agenda del 9/10) en
-  `informes/historial/`.
+- `AUDITORIA.md`: la última auditoría (30/11/2026, completa; código K y D30 en adelante, al final del
+  documento); antes, en el mismo archivo, la del 24/11 (H, con el rompe-código), la de Brújula del 23/11 (V) y la
+  del 20/11 (Y, Z y W: la masa crítica, la pasada de UX, la seguridad y el código muerto); el detalle en
+  `informes/`, y las más viejas (la del 28/10, la del 24/10 con énfasis en seguridad, la completa del 10/10, la
+  del 6/10, la de lo nuevo del 7/10 y la de la Agenda del 9/10) en `informes/historial/`.
 - `RESTAURAR.md`: cómo volver atrás con una copia (workflow «Restaurar una
   copia», `supabase/respaldo/restaurar.mjs`).
 - `PROPUESTAS.md`: las 16 propuestas (abajo).
@@ -78,6 +78,16 @@ servicio de Brújula, cargar su llave como `GOOGLE_CUENTA_BRUJULA` y compartirle
 mail de bienvenida ya lo revisó alguien que lee hebreo (25/11/2026), y el aviso por correo de pendientes viene **apagado** (Administración › Correos). «Hebreo» ya está en los menús de
 las planillas y en los dos Scripts (hecho por el usuario el 25/11/2026; el código de los Scripts vive solo en cada planilla); el aviso a los admin
 sigue apagado («por ahora no»). Detalle en `docs/brujula/README.md`.
+
+## Gastos y rendiciones (en construcción desde el 15/11/2026)
+
+`docs/rendicion-gastos/README.md` tiene lo decidido, las etapas y en qué parte va cada cosa. Cada parte nueva se sube a `main` con el OK del usuario, con capturas (al llegar a `main`, el SQL se aplica a la base
+real). El módulo está abierto al equipo desde el 19/11, y en `main` hay también, desde la noche del 28/11, **la copia de los comprobantes a Drive (etapa 2)** y **los viajes con varios destinos**. La auditoría del 30/11 (K7)
+anotó que el documento del módulo todavía llama «en la rama» a esas dos y que no encuentra anotado el OK del usuario para subirlas: hay que confirmarlo y corregir el texto.
+
+**Lo que tiene que hacer el usuario para que Drive empiece a copiar:** (1) pegar el link de la carpeta «Registro» en Administración › Gastos › Copia a Drive y tocar «Comprobar»; (2) mirar «Así se copiaría» con
+gastos de verdad; (3) prender el interruptor (viene apagado; con él apagado no se copia nada). La llave de la cuenta de Gastos (`GOOGLE_CUENTA_GASTOS`) ya se cargó el 28/11. **Conviene hacerlo recién cuando K1 esté
+resuelto** (un comprobante que queda en «Sin copiar» hoy no se puede volver a copiar: decisión D30 de `docs/AUDITORIA.md`).
 
 ## El video de presentación
 
