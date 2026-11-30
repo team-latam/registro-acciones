@@ -154,6 +154,7 @@ traduccion_datos_test.mjs 2
 traduccion_respuestas_test.mjs 3
 ultima_entrada_test.mjs 2
 ver_mas_test.mjs 2
+verificar_realtime_test.mjs 1
 visor_foco_test.mjs 2
 workflows_test.mjs 1
 xlsx_test.mjs 1
