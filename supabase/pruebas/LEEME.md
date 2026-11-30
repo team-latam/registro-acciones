@@ -53,7 +53,7 @@ Los archivos:
 - `78-admin-rol-y-fijo.sql` — un admin por rol contra el admin fijo: quién
   borra comentarios, una ficha que se hace pasar por la del fijo con otras
   mayúsculas, y sus preferencias, que solo él borra.
-- `88-tiempo-real.sql` — que las dieciséis tablas estén habilitadas para mandar
+- `88-tiempo-real.sql` — que las dieciocho tablas estén habilitadas para mandar
   sus cambios en vivo (viene apagado de fábrica y es fácil no enterarse:
   todo anda, uno escribe algo, y a los demás no les aparece hasta recargar),
   y que las de los avisos, los resúmenes y Calendar NO lo estén.
