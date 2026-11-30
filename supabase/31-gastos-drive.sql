@@ -223,6 +223,23 @@ create or replace function public.gastos_drive_por_copiar(p_limite integer defau
    limit greatest(1, least(coalesce(p_limite, 20), 50))
 $$;
 
+-- Los gastos que quedaron en «error»: algo que un admin tenía que arreglar (el permiso de la cuenta de Gastos, la carpeta «Registro»…). La app no los vuelve a pedir sola
+-- (gastos_drive_por_copiar los deja afuera a propósito: un error que se repite no tiene que insistir en cada apertura), pero un admin los reintenta a mano con el botón
+-- «Reintentar» de Administración › Gastos › Copia a Drive (auditoría del 30/11/2026, K1/D30). Solo un admin (el fijo o el de rol; Finanzas no) y con la copia prendida;
+-- los intentados hace más tiempo primero, así, si un lote entero vuelve a fallar, el próximo toque sigue con otros (hasta p_limite, 50 como máximo).
+create or replace function public.gastos_drive_con_error(p_limite integer default 50) returns setof uuid
+  language sql stable security definer set search_path = '' as $$
+  select g.id
+    from public.gastos g
+    join public.gastos_drive d on d.gasto_id = g.id
+    cross join public.gastos_drive_ajustes a
+   where a.una and a.activo and d.estado = 'error'
+     and g.archivo is not null and g.estado <> 'borrador' and g.rendicion_id is not null
+     and public.puede_gestionar_gastos_drive()
+   order by d.ultimo_intento nulls first, g.id
+   limit greatest(1, least(coalesce(p_limite, 50), 50))
+$$;
+
 -- Lo mismo que 27-gastos.sql: las funciones nuevas de `public` se pueden llamar de entrada desde el navegador, así que se les
 -- saca el permiso a `anon` y se lo damos a quien tenga sesión; cada una decide adentro quién puede.
 revoke execute on function public.puede_gestionar_gastos_drive() from public, anon;
@@ -230,9 +247,11 @@ revoke execute on function public.gastos_drive_puede(text) from public, anon;
 revoke execute on function public.gastos_drive_destino(uuid) from public, anon;
 revoke execute on function public.gastos_drive_marcar(uuid, text, text, text) from public, anon;
 revoke execute on function public.gastos_drive_por_copiar(integer, boolean) from public, anon;
+revoke execute on function public.gastos_drive_con_error(integer) from public, anon;
 revoke execute on function public.gastos_drive_ajustes_tocar() from public, anon, authenticated;
 grant execute on function public.puede_gestionar_gastos_drive() to authenticated;
 grant execute on function public.gastos_drive_puede(text) to authenticated;
 grant execute on function public.gastos_drive_destino(uuid) to authenticated;
 grant execute on function public.gastos_drive_marcar(uuid, text, text, text) to authenticated;
 grant execute on function public.gastos_drive_por_copiar(integer, boolean) to authenticated;
+grant execute on function public.gastos_drive_con_error(integer) to authenticated;

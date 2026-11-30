@@ -100,6 +100,7 @@ insert into esperadas values
   ('gastos_destino_sacar(uuid, uuid)',      false, true),  -- solo en una rendición propia que se puede corregir, y un destino sin gastos
   ('gastos_viaje_nombrar(uuid, text)',      false, true),  -- solo en una rendición propia que se puede corregir: el nombre del viaje a mano
   ('gastos_drive_por_copiar(integer, boolean)', false, true),  -- los ids de los gastos propios (o, un gestor, de todos) que faltan copiar; hasta 50; lo cargado antes de prender solo con «lo anterior»
+  ('gastos_drive_con_error(integer)', false, true),  -- los ids de los gastos con la copia en «error» (solo un admin): para el botón «Reintentar»; hasta 50
   ('gastos_drive_puede(text)',               false, true),  -- solo dice si quien llama puede ver los gastos de esa persona (lo mismo que las políticas de gastos)
   ('gastos_importar(uuid, jsonb, jsonb)',    false, true),  -- solo un admin; el importador de gastos históricos
   ('gastos_importar_deshacer(uuid)',         false, true),  -- solo un admin; deshace una tanda importada

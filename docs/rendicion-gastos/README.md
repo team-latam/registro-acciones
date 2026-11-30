@@ -151,6 +151,11 @@ las de los meses se llaman «01. Enero» … «12. Diciembre», y en la carpeta 
 - **Copia automática:** cada vez que cambian los gastos, si hay uno con comprobante ya confirmado que todavía no se miró, la app le pregunta a la base qué falta copiar y lo copia de a uno
   (una sola vez por gasto en cada sesión; con la copia apagada la base no dice nada y no se llama a la función). Lo pendiente de una vez anterior se reintenta al abrir Gastos. Nunca
   hay un cartel: lo que no sale queda anotado y se ve en la marca.
+- **«Reintentar» lo que quedó «sin copiar»** (30/11/2026, auditoría K1/D30, opción A; hecho en la rama, sin subir a `main` hasta el OK del usuario con capturas): un comprobante que falla por algo que alguien tiene que
+  arreglar (la cuenta de Gastos sin permiso de Editor en «Registro», la carpeta, un archivo de más de 25 MB…) queda en «error» y la app **no** lo vuelve a pedir sola (`gastos_drive_por_copiar` no lo incluye: no insiste con un
+  error en cada apertura de Gastos). Antes no había ningún camino para volver a intentarlo. Ahora la fila «N sin copiar» de «Cómo va» dice **cada motivo en palabras** (agrupados, con la cuenta si hay más de uno) y trae el botón
+  **«Reintentar»**, que le pide a la base los que están en error (`gastos_drive_con_error()`: solo un admin, los intentados hace más tiempo primero, hasta 50) y los copia de a uno; la marca «☁ Sin copiar» de cada gasto lleva el
+  motivo al pasar el mouse. Pruebas: `71-gastos-drive.sql` (179) y `gastos_drive_ui_test.mjs` (52).
 - Los textos nuevos están en los cuatro idiomas; **el hebreo hay que mostrárselo a una persona que lo lea antes de que lo vea el equipo** (como se hizo con Brújula).
 
 **Falta para cerrar la etapa 2:** las capturas para el OK del usuario y, con su OK, `main` (ahí GitHub carga la llave y publica la función; **nada se copia hasta que el admin prenda el

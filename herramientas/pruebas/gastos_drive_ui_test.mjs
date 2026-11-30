@@ -39,10 +39,10 @@ const estado = (id, e, extra = {}) => ({ gasto_id: id, estado: e, drive_id: e ==
 
 // Abre la app con la función `gastos-drive` de mentira: contesta lo que diga `resp` y anota cada pedido.
 async function mundo(b, opciones = {}){
-  const { quien = ADMIN, nombre = "Benny", porCopiar = [], resp = {}, lang, viewport } = opciones;
+  const { quien = ADMIN, nombre = "Benny", porCopiar = [], conError = [], resp = {}, lang, viewport } = opciones;
   const { p, errores } = await entrar(b, quien, nombre, { base: opciones.datos, viewport, lang });
   const llamadas = [];
-  await p.evaluate(ids => { window.__sb.porCopiar = ids; }, porCopiar);
+  await p.evaluate(([a, b]) => { window.__sb.porCopiar = a; window.__sb.conError = b; }, [porCopiar, conError]);
   await p.route(/\/functions\/v1\/gastos-drive/, ruta => {
     const c = JSON.parse(ruta.request().postData() || "{}");
     llamadas.push(c);
@@ -181,13 +181,44 @@ for(const [caso, texto] of [["link", "Ese no es el link de una carpeta de Drive.
   await p.close();
 }
 
+/* ---------- «Reintentar» lo que no se copió (auditoría del 30/11/2026, K1/D30) ---------- */
+{
+  // Dos «sin copiar» por motivos distintos y uno copiado. Un «error» no se vuelve a pedir solo: un admin lo reintenta a mano, con el botón, cuando arregló la causa.
+  const estados = [estado("gd1", "error"), estado("gd2", "error", { motivo: "muy-grande" }), estado("gd3", "copiado")];
+  const { p, llamadas } = await mundo(b, { datos: base({ ajustes: { registro: REG, activo: true }, estados }), conError: ["gd1", "gd2"], resp: { copiar: { cuerpo: { estado: "copiado", ya: false, creadas: [] } } } });
+  await abrirAdmin(p);
+  eq("«Sin copiar» cuenta los dos y dice cada motivo con cuántos son (no uno solo para todos)", await p.evaluate(() => { const f = [...document.querySelectorAll("#viewRoot .setting-row")].find(r => /sin copiar/.test(r.textContent)); return f ? [f.querySelector(".setting-label").textContent.trim(), f.querySelector(".setting-sub").innerText.split("\n").map(x => x.trim()).filter(Boolean)] : null; }),
+    ["2 sin copiar", ["Falta el permiso: la cuenta de Gastos tiene que ser Editor de «Registro». (1)", "El archivo pesa más de 25 MB. (1)"]]);
+  eq("…con su botón «Reintentar»", await textoDe(p, '[data-action="gd-reintentar-errores"]'), ["Reintentar"]);
+  await p.click('[data-action="gd-reintentar-errores"]');
+  eq("«Reintentar» les pide a la base los que están en error (no lo nuevo) y los copia, uno por uno", await hasta(p, () => true) && await p.waitForTimeout(600) === undefined && [await rpcs(p, "gastos_drive_con_error"), await rpcs(p, "gastos_drive_por_copiar"), llamadas.filter(c => c.accion === "copiar")],
+    [[{ p_limite: 50 }], [], [{ accion: "copiar", gasto: "gd1" }, { accion: "copiar", gasto: "gd2" }]]);
+  await p.close();
+}
+{
+  // Sin nada en error no hay fila ni botón, y los demás botones siguen.
+  const estados = [estado("gd1", "copiado"), estado("gd2", "pendiente")];
+  const { p } = await mundo(b, { datos: base({ ajustes: { registro: REG, activo: true }, estados }) });
+  await abrirAdmin(p);
+  eq("sin ningún «error», no aparece «Sin copiar» ni su botón; «Reintentar ahora» (los pendientes) sí", await p.evaluate(() => [!!document.querySelector('[data-action="gd-reintentar-errores"]'), !!document.querySelector('[data-action="gd-reintentar"]'), [...document.querySelectorAll("#viewRoot .setting-label")].some(e => /sin copiar/.test(e.textContent))]), [false, true, false]);
+  await p.close();
+}
+{
+  // En hebreo, el motivo y el botón salen en hebreo (y de derecha a izquierda).
+  const estados = [estado("gd1", "error")];
+  const { p } = await mundo(b, { datos: base({ ajustes: { registro: REG, activo: true }, estados }), lang: "he", conError: ["gd1"] });
+  await abrirAdmin(p);
+  eq("en hebreo: el motivo y «Reintentar» están en hebreo", await p.evaluate(() => { const f = [...document.querySelectorAll("#viewRoot .setting-row")].find(r => r.querySelector('[data-action="gd-reintentar-errores"]')); return f ? [/[\u0590-\u05FF]/.test(f.querySelector(".setting-sub").textContent), f.querySelector("button").textContent.trim()] : null; }), [true, "לנסות שוב"]);
+  await p.close();
+}
+
 /* ---------- Cómo va ---------- */
 {
   const estados = [estado("gd1", "copiado"), estado("gd2", "pendiente"), estado("gdx", "copiado"), estado("gdy", "error")];
   const { p, llamadas } = await mundo(b, { datos: base({ ajustes: { registro: REG, activo: true }, estados }), porCopiar: ["gd2"], resp: { copiar: { cuerpo: { estado: "copiado", ya: false, creadas: [] } } } });
   await abrirAdmin(p);
   eq("cuenta lo copiado, lo pendiente y lo que no salió", await p.evaluate(() => [...document.querySelectorAll("#viewRoot .setting-label")].map(e => e.textContent.trim()).filter(x => /copiad|pendiente|sin copiar/.test(x))), ["2 copiados", "1 pendiente", "1 sin copiar"]);
-  eq("lo que no salió explica qué revisar", (await textoDe(p, "#viewRoot .setting-sub")).some(x => x === "Revisá que la cuenta de Gastos sea Editor de «Registro»."), true);
+  eq("lo que no salió explica qué revisar (su motivo, en palabras)", (await textoDe(p, "#viewRoot .setting-sub")).some(x => x === "Falta el permiso: la cuenta de Gastos tiene que ser Editor de «Registro»."), true);
   await p.click('[data-action="gd-reintentar"]');
   await hasta(p, () => true); await p.waitForTimeout(500);
   eq("«Reintentar ahora» le pide a la base lo nuevo que falta (sin «lo anterior») y copia cada uno", [await rpcs(p, "gastos_drive_por_copiar"), llamadas.filter(c => c.accion === "copiar")], [[{ p_limite: 50, p_anteriores: false }], [{ accion: "copiar", gasto: "gd2" }]]);
@@ -216,6 +247,8 @@ for(const [caso, texto] of [["link", "Ese no es el link de una carpeta de Drive.
   await p.evaluate(() => { const c = document.querySelector('#viewRoot [data-id="ren_d"]'); c && c.click(); });
   await p.waitForSelector(".gx-fila"); await p.waitForTimeout(500);
   const marcas = await p.evaluate(() => [...document.querySelectorAll(".gx-fila")].map(f => [f.querySelector(".gx-f-txt b").textContent.trim(), (f.querySelector("[data-drive]") || { textContent: "" }).textContent.trim()]).sort());
+  eq("la marca «Sin copiar» trae su motivo en palabras al pasar el mouse (y la de copiado no trae ninguno)", await p.$$eval('.gx-chip[data-drive]', l => l.map(e => [e.dataset.drive, e.title]).sort()),
+    [["copiado", ""], ["error", "Falta el permiso: la cuenta de Gastos tiene que ser Editor de «Registro»."], ["pendiente", "Google falló o tardó: se reintenta solo."]]);
   eq("cada fila dice cómo va su copia: copiado, pendiente, sin copiar, y nada si no hay estado", marcas, [["Taxi gd1", "☁ Copiado a Drive"], ["Taxi gd2", "☁ Pendiente"], ["Sin concepto", ""], ["Taxi gd4", "☁ Sin copiar"]].sort());
   eq("las marcas tienen el color de lo suyo (verde, aviso, rojo)", await p.evaluate(() => [...document.querySelectorAll("[data-drive]")].map(c => [c.dataset.drive, c.className]).sort()),
     [["copiado", "gx-chip gx-bien"], ["error", "gx-chip gx-mal"], ["pendiente", "gx-chip gx-aviso"]]);

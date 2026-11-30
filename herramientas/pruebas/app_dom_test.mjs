@@ -216,6 +216,7 @@ export function createClient(url, clave){
       }
       // La copia de los comprobantes a Drive (31-gastos-drive.sql): qué falta copiar lo decide quien prueba (estado.porCopiar), como la base.
       if(nombre === "gastos_drive_por_copiar") return { data: (estado.porCopiar || []).slice(0, args.p_limite || 20), error: null };
+      if(nombre === "gastos_drive_con_error") return { data: (estado.conError || []).slice(0, args.p_limite || 50), error: null };
       // Gastos y rendiciones (27-gastos.sql): lo mismo que la base, sin los controles de forma.
       if(nombre.startsWith("gastos_")){
         const T = n => (estado.tablas[n] = estado.tablas[n] || []);

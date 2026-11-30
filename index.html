@@ -10725,6 +10725,12 @@ function crearSupabaseStore(sb, opciones = {}){
         if(error) throw error;
         return data || [];
       },
+      // Los que quedaron en «error» (solo un admin): el botón «Reintentar» (auditoría del 30/11/2026, K1/D30).
+      async conError(limite){
+        const { data, error } = await sb.rpc("gastos_drive_con_error", { p_limite: limite });
+        if(error) throw error;
+        return data || [];
+      },
     },
 
     // ---- El informe mensual (23-informe-mensual.sql) ----
@@ -25972,8 +25978,8 @@ async function copiarAGastosDrive(id){
   return r;
 }
 // Los comprobantes que faltan copiar (la base dice cuáles: solo lo nuevo, o lo pendiente de antes) uno por uno.
-async function copiarPendientesDeDrive(anteriores){
-  const ids = await store.gastosDrive.porCopiar(50, anteriores);
+async function copiarPendientesDeDrive(anteriores, errores){
+  const ids = errores ? await store.gastosDrive.conError(50) : await store.gastosDrive.porCopiar(50, anteriores);
   let n = 0;
   for(const id of ids){ if(!gastosVisible()) break; if((await copiarAGastosDrive(id))) n++; }
   const filas = await store.gastosDrive.estados();
@@ -26005,14 +26011,33 @@ const textoDeCasoDeRegistro = caso => ({
   nocarpeta: t("Eso no es una carpeta.","That isn't a folder.","Isso não é uma pasta.","זו לא תיקייה."),
   papelera: t("Esa carpeta está en la papelera.","That folder is in the trash.","Essa pasta está na lixeira.","התיקייה הזו בפח האשפה."),
 })[caso] || t("No se pudo comprobar ahora. Probá de nuevo en un rato.","Couldn't check right now. Try again in a while.","Não foi possível verificar agora. Tente de novo daqui a pouco.","לא ניתן היה לבדוק עכשיו. נסו שוב עוד מעט.");
+// Por qué un comprobante no se copió, en palabras (la base guarda una de estas once palabras, nunca lo que dijo Google: puede traer nombres). Auditoría del 30/11/2026, K1/D30.
+function textoDeMotivoDeDrive(m){
+  return ({
+    carpeta: t("No se encuentra la carpeta: revisá el link de «Registro».","The folder can't be found: check the “Registro” link.","A pasta não foi encontrada: confira o link de «Registro».","התיקייה לא נמצאה: בדקו את הקישור של «Registro»."),
+    permiso: t("Falta el permiso: la cuenta de Gastos tiene que ser Editor de «Registro».","Permission is missing: the Expenses account has to be an Editor of “Registro”.","Falta permissão: a conta de Despesas precisa ser Editor de «Registro».","חסרה הרשאה: חשבון ההוצאות צריך להיות עורך של «Registro»."),
+    limite: t("Google puso un límite por ahora: se reintenta solo.","Google set a limit for now: it retries on its own.","O Google impôs um limite por enquanto: tenta de novo sozinho.","גוגל הגבילה כרגע: הניסיון יחזור מעצמו."),
+    google: t("Google falló o tardó: se reintenta solo.","Google failed or was slow: it retries on its own.","O Google falhou ou demorou: tenta de novo sozinho.","גוגל נכשלה או התעכבה: הניסיון יחזור מעצמו."),
+    rechazado: t("Google no aceptó el archivo.","Google didn't accept the file.","O Google não aceitou o arquivo.","גוגל לא קיבלה את הקובץ."),
+    "sin-registro": t("Falta cargar la carpeta «Registro».","The “Registro” folder isn't set yet.","Falta definir a pasta «Registro».","תיקיית «Registro» עדיין לא הוגדרה."),
+    "sin-nombre": t("Falta el nombre de quien cargó el gasto.","The name of the person who entered the expense is missing.","Falta o nome de quem lançou a despesa.","חסר שם של מי שהזין את ההוצאה."),
+    "sin-fecha": t("Falta la fecha del gasto.","The expense has no date.","Falta a data da despesa.","חסר תאריך להוצאה."),
+    "sin-archivo": t("El gasto no tiene comprobante.","The expense has no receipt.","A despesa não tem comprovante.","להוצאה אין קבלה."),
+    "muy-grande": t("El archivo pesa más de 25 MB.","The file is larger than 25 MB.","O arquivo pesa mais de 25 MB.","הקובץ שוקל יותר מ-25 מ״ב."),
+    archivo: t("No se pudo leer el comprobante en Toldot.","The receipt couldn't be read in Toldot.","Não foi possível ler o comprovante no Toldot.","לא ניתן היה לקרוא את הקבלה ב-Toldot."),
+  })[m] || "";
+}
 function chipDeDrive(g){
   const e = gastosDrive.estados.get(g.id);
   if(!e) return "";
   const [txt, cls] = e.estado === "copiado" ? [t("☁ Copiado a Drive","☁ Copied to Drive","☁ Copiado no Drive","☁ הועתק ל-Drive"), "bien"]
     : e.estado === "pendiente" ? [t("☁ Pendiente","☁ Pending","☁ Pendente","☁ ממתין"), "aviso"]
     : [t("☁ Sin copiar","☁ Not copied","☁ Não copiado","☁ לא הועתק"), "mal"];
-  return `<span class="gx-chip gx-${cls}" data-drive="${esc(e.estado)}">${esc(txt)}</span>`;
+  const porQue = e.estado === "copiado" ? "" : textoDeMotivoDeDrive(e.motivo);
+  return `<span class="gx-chip gx-${cls}" data-drive="${esc(e.estado)}"${porQue ? ` title="${esc(porQue)}"` : ""}>${esc(txt)}</span>`;
 }
+// Los «sin copiar» de ahora, agrupados por motivo: [[motivo, cuántos]], los más seguidos primero.
+const motivosDeError = () => { const m = new Map(); gastosDrive.estados.forEach(e => { if(e.estado === "error") m.set(e.motivo, (m.get(e.motivo) || 0) + 1); }); return [...m].sort((a, b) => b[1] - a[1]); };
 const cuentaDeDrive = () => { const c = { copiado: 0, pendiente: 0, error: 0 }; gastosDrive.estados.forEach(e => { if(c[e.estado] !== undefined) c[e.estado]++; }); return c; };
 const nDe = (n, uno, otros) => n === 1 ? uno : otros;
 // Un gasto para mostrar a dónde iría: de los confirmados con comprobante, los tres más recientes.
@@ -26050,7 +26075,8 @@ function renderTarjetaDeDrive(){
       <div class="setting-row"><span class="setting-icon" aria-hidden="true">✅</span><div class="setting-text"><div class="setting-label">${nDe(c.copiado, t("1 copiado","1 copied","1 copiado","1 הועתק"), t("{n} copiados","{n} copied","{n} copiados","{n} הועתקו",{ n: c.copiado }))}</div><div class="setting-sub">${t("Ya están en Drive.","They're already in Drive.","Já estão no Drive.","כבר ב-Drive.")}</div></div></div>
       <div class="setting-row"><span class="setting-icon" aria-hidden="true">⏳</span><div class="setting-text"><div class="setting-label">${nDe(c.pendiente, t("1 pendiente","1 pending","1 pendente","1 ממתין"), t("{n} pendientes","{n} pending","{n} pendentes","{n} ממתינים",{ n: c.pendiente }))}</div><div class="setting-sub">${t("Google tardó o falló. Se reintentan solos.","Google was slow or failed. They're retried automatically.","O Google demorou ou falhou. São tentados de novo sozinhos.","Google התעכב או נכשל. הם נוסים שוב אוטומטית.")}</div></div>
         <button type="button" class="btn-secondary gx-btn-chico" data-action="gd-reintentar" ${G.copiando ? "disabled" : ""}>${t("Reintentar ahora","Retry now","Tentar agora","לנסות עכשיו")}</button></div>
-      ${c.error ? `<div class="setting-row"><span class="setting-icon" aria-hidden="true">⚠️</span><div class="setting-text"><div class="setting-label">${nDe(c.error, t("1 sin copiar","1 not copied","1 não copiado","1 לא הועתק"), t("{n} sin copiar","{n} not copied","{n} não copiados","{n} לא הועתקו",{ n: c.error }))}</div><div class="setting-sub">${t("Revisá que la cuenta de Gastos sea Editor de «Registro».","Check that the Expenses account is an Editor of “Registro”.","Verifique se a conta de Despesas é Editor de «Registro».","ודאו שחשבון ההוצאות הוא עורך של «Registro».")}</div></div></div>` : ""}
+      ${c.error ? `<div class="setting-row"><span class="setting-icon" aria-hidden="true">⚠️</span><div class="setting-text"><div class="setting-label">${nDe(c.error, t("1 sin copiar","1 not copied","1 não copiado","1 לא הועתק"), t("{n} sin copiar","{n} not copied","{n} não copiados","{n} לא הועתקו",{ n: c.error }))}</div><div class="setting-sub">${(ms => ms.map(([m, n]) => `<span dir="auto">${esc(textoDeMotivoDeDrive(m) || t("No se pudo copiar.","Couldn't copy it.","Não foi possível copiar.","לא ניתן היה להעתיק."))}</span>` + (ms.length > 1 ? ` <span>(${n})</span>` : "")).join("<br>"))(motivosDeError())}</div></div>
+        <button type="button" class="btn-secondary gx-btn-chico" data-action="gd-reintentar-errores" ${G.copiando ? "disabled" : ""}>${t("Reintentar","Retry","Tentar de novo","לנסות שוב")}</button></div>` : ""}
       <div class="setting-row"><span class="setting-icon" aria-hidden="true">📥</span><div class="setting-text"><div class="setting-label">${t("Lo que se cargó antes de prender","What was entered before turning it on","O que foi lançado antes de ligar","מה שהוזן לפני ההדלקה")}</div><div class="setting-sub">${t("No se copia solo, porque ya lo guardaste en Drive con la skill.","It isn't copied automatically, because you already saved it in Drive with the skill.","Não é copiado sozinho, porque você já guardou no Drive com a skill.","לא מועתק אוטומטית, כי כבר שמרתם אותו ב-Drive עם ה-skill.")}</div></div>
         <button type="button" class="btn-secondary gx-btn-chico" data-action="gd-anteriores" ${G.copiando ? "disabled" : ""}>${t("Copiar también lo anterior","Copy the earlier ones too","Copiar também os anteriores","להעתיק גם את הקודמים")}</button></div>
       ${G.aviso ? `<p class="preaprobar-ok" role="status">${esc(G.aviso)}</p>` : ""}
@@ -26107,6 +26133,12 @@ const DRIVE_ACCIONES = {
     const G = gastosDrive; if(G.copiando) return;
     G.copiando = true; G.aviso = ""; render();
     try{ await copiarPendientesDeDrive(false); }catch(err){ console.error("No se pudo reintentar:", err); }
+    G.copiando = false; render();
+  },
+  "gd-reintentar-errores": async () => {
+    const G = gastosDrive; if(G.copiando) return;
+    G.copiando = true; G.aviso = ""; render();
+    try{ await copiarPendientesDeDrive(false, true); }catch(err){ console.error("No se pudo reintentar lo que no se copió:", err); }
     G.copiando = false; render();
   },
   "gd-anteriores": async () => {
