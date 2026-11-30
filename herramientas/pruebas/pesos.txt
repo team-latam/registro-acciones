@@ -69,6 +69,7 @@ formatos_test.mjs 1
 gastos_analisis_test.mjs 8
 gastos_cuenta_test.mjs 6
 gastos_drive_ui_test.mjs 20
+gastos_ventana_celular_test.mjs 9
 gastos_viaje_test.mjs 25
 gastos_estadisticas_test.mjs 6
 gastos_finanzas_test.mjs 7

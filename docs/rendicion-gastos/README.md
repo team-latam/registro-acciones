@@ -793,9 +793,15 @@ que llega tarde, al final del PDF con los números que siguen. Cómo quedó cada
     en hebreo y con letra ancha) no había otra; las dos cajas que se deslizan de costado a propósito son la semana del
     Calendario y el menú de Administración. La revisión de recortes ahora marca toda caja que se desplace para los dos
     lados (era el agujero por el que se escapó).
+  - El arreglo de la barra **se publicó el 30/11** con su OK («Subilo ya»), antes que las flechas.
   - **Las flechas en el celular**: en la compu están a los costados de la ventana; en el celular no había lugar y se
-    escondían, así que solo quedaba «2 de 3». Se le mostraron dos maquetas (arriba, junto al estado; o abajo, sobre
-    «Borrar» y «Guardar», con «Anterior» y «Siguiente»): **falta que elija**.
+    escondían, así que solo quedaba «2 de 3». Entre dos maquetas (arriba, junto al estado; o abajo) eligió **la de
+    abajo**: «‹ Anterior · 2 de 3 · Siguiente ›» sobre «Borrar» y «Guardar» (`navCelular` en `index.html`; el «2 de 3»
+    de arriba se esconde en el celular). Pidió también **deslizar el dedo** para pasar (como en el visor de fotos:
+    `deslizarPara`; con algo cambiado, pregunta antes) y que **el nombre largo se lea entero**: el concepto es ahora un
+    campo de varios renglones que crece con el texto (`altoDelConcepto`; Enter no lo parte y lo pegado con renglones
+    queda en uno). Prueba: `herramientas/pruebas/gastos_ventana_celular_test.mjs`. **En la rama, a `main` con su OK y
+    capturas.**
 
 **Para toda la tanda** (18/11: «Hay mucho texto, mucha explicación, podría ser más directo. No es difícil lo que
 tenemos que poner»): en todas las pantallas de Gastos, menos texto. Cada botón dice lo que hace; como mucho una

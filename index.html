@@ -1489,6 +1489,11 @@
   /* Con flechas a los costados, la caja deja lugar para ellas. */
   .modal.gx-modal.gx-con-flechas{ width:min(1080px, calc(100vw - 152px)); }
   .gx-nav:disabled{ opacity:.35; cursor:default; box-shadow:none; }
+  .gx-nav-cel{ display:none; }
+  .gx-nav-cel-b{ display:inline-flex; align-items:center; gap:2px; min-height:44px; padding-block:0; padding-inline:8px 14px; border-radius:999px; border:1.5px solid var(--border);
+    background:var(--card); color:var(--text); font:inherit; font-size:14px; font-weight:700; cursor:pointer; white-space:nowrap; flex:none; }
+  #gxCelSig{ padding-inline:14px 8px; }
+  .gx-nav-cel-b:disabled{ opacity:.4; cursor:default; }
   .gx-contador{ flex:none; font-size:12.5px; font-weight:700; color:var(--text-muted); white-space:nowrap; }
   .gx-body{ display:flex; flex-direction:column; min-height:0; }
   .gx-tit{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding-inline-end:36px; }
@@ -1542,12 +1547,13 @@
     .gx-res-fila{ display:grid; grid-template-columns:minmax(88px, 38%) minmax(0, 1fr); gap:10px; align-items:baseline; }
     .gx-res-fila.gx-ancho{ display:flex; }
   }
-  .gx-cabecera input.gx-concepto{ flex:1 1 auto; min-width:0; font-size:19px; font-weight:800; color:var(--ink-strong, var(--ink)); padding:9px 12px;
-    border:1.5px solid transparent; border-radius:var(--radius-sm); background:var(--surface-soft, var(--card)); }
-  .gx-cabecera input.gx-concepto:hover:not(:disabled){ border-color:var(--border); }
-  .gx-cabecera input.gx-concepto:focus{ border-color:var(--celeste-dark, var(--celeste)); }
-  .gx-cabecera input.gx-concepto[aria-invalid="true"]{ border-color:var(--danger-fg); }
-  .gx-cabecera input.gx-concepto[data-sug]{ background:var(--celeste-soft, var(--surface-alt)); }
+  /* El concepto, escrito como un título: un renglón, y los que haga falta si es largo (crece con altoDelConcepto). */
+  .gx-cabecera textarea.gx-concepto{ flex:1 1 auto; min-width:0; font-size:19px; font-weight:800; line-height:1.3; color:var(--ink-strong, var(--ink)); padding:9px 12px;
+    border:1.5px solid transparent; border-radius:var(--radius-sm); background:var(--surface-soft, var(--card)); resize:none; overflow:hidden; display:block; margin:0; }
+  .gx-cabecera textarea.gx-concepto:hover:not(:disabled){ border-color:var(--border); }
+  .gx-cabecera textarea.gx-concepto:focus{ border-color:var(--celeste-dark, var(--celeste)); }
+  .gx-cabecera textarea.gx-concepto[aria-invalid="true"]{ border-color:var(--danger-fg); }
+  .gx-cabecera textarea.gx-concepto[data-sug]{ background:var(--celeste-soft, var(--surface-alt)); }
   /* El monto, destacado: es lo que más se revisa contra el comprobante. Con otra moneda, el monto en
      dólares abajo, del mismo tamaño. */
   /* Con otra moneda, el monto en dólares a la derecha, en la misma fila (si entra). */
@@ -1616,7 +1622,11 @@
     .gx-campos{ grid-template-columns:1fr; }
     .gx-plata, .gx-plata:has(#gxRendido){ grid-template-columns:minmax(0, 1fr) 84px; }
     .gx-cabecera{ flex-wrap:wrap; gap:8px; }
-    .gx-cabecera input.gx-concepto{ flex-basis:100%; font-size:17px; }
+    .gx-cabecera .gx-concepto{ flex-basis:100%; font-size:17px; }
+    /* Las flechas, abajo (navCelular): el «2 de 3» de arriba se va con ellas. */
+    .gx-cabecera .gx-contador{ display:none; }
+    .gx-nav-cel{ display:flex; align-items:center; justify-content:space-between; gap:8px; flex:none; margin-top:12px; padding-top:12px; border-top:1px solid var(--border); }
+    .gx-nav-cel ~ .gx-botones{ margin-top:10px; padding-top:0; border-top:none; }
     .gx-seg{ width:100%; }
     .gx-seg .gx-opc{ flex:1 1 auto; }
     .gx-tarjeta{ flex-wrap:wrap; }
@@ -30491,7 +30501,7 @@ function abrirGasto(id, desde){
   gastoReturnFocus = desde || document.activeElement;
   renderGasto();
   gastoOverlay.hidden = false;
-  destinoQueEntre();   // recién ahora se puede medir
+  altoDelConcepto(); destinoQueEntre();   // recién ahora se puede medir
   // El foco, en lo primero que se revisa: el concepto. En una pantalla táctil, en la ✕: si no, el teclado
   // del celular se abre solo y tapa el comprobante.
   const tactil = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
@@ -30662,8 +30672,8 @@ function renderGasto(){
     <button type="button" class="close" data-action="gasto-cerrar" aria-label="${esc(t("Cerrar","Close","Fechar","סגירה"))}">✕</button>
     <h2 id="gastoTitle" class="gx-oculto">${editable ? t("Revisar el gasto","Check the expense","Revisar a despesa","בדיקת ההוצאה") : t("El gasto","The expense","A despesa","ההוצאה")}</h2>
     <div class="gx-cabecera">${gxChip(estadoDeGasto(estadoVisible(g)))}
-      ${editable ? `<input type="text" id="gxConcepto" class="gx-concepto" maxlength="140" data-gcampo="concepto" value="${esc(d.concepto)}"${marca("concepto")} aria-label="${esc(t("Concepto","Description","Conceito","תיאור"))}"
-        placeholder="${esc(t("Concepto: por ejemplo, Taxi al aeropuerto","Description: for example, Taxi to the airport","Conceito: por exemplo, Táxi para o aeroporto","תיאור: למשל, מונית לשדה התעופה"))}"${mal("concepto")}>`
+      ${/* Un renglón, y los que haga falta si el nombre es largo (lo pidió el usuario el 30/11: «Pasaje de Guayaquil a Ciudad d…»). */ ""}${editable ? `<textarea id="gxConcepto" class="gx-concepto" rows="1" maxlength="140" data-gcampo="concepto"${marca("concepto")} aria-label="${esc(t("Concepto","Description","Conceito","תיאור"))}"
+        placeholder="${esc(t("Concepto: por ejemplo, Taxi al aeropuerto","Description: for example, Taxi to the airport","Conceito: por exemplo, Táxi para o aeroporto","תיאור: למשל, מונית לשדה התעופה"))}"${mal("concepto")}>${esc(d.concepto)}</textarea>`
         : `<span class="gx-concepto gx-concepto-fijo" id="gxConcepto">${esc(d.concepto || g.archivoNombre || t("Sin concepto","No description","Sem conceito","ללא תיאור"))}</span>`}
       ${vecinos && vecinos.ids.length > 1 ? `<span class="gx-contador" aria-live="polite">${esc(t("{a} de {b}","{a} of {b}","{a} de {b}","{a} מתוך {b}",{ a: vecinos.i + 1, b: vecinos.ids.length }))}</span>` : ""}</div>
     <div class="gx-ventana">
@@ -30701,10 +30711,19 @@ function renderGasto(){
         ${e.error ? `<div class="form-error" role="alert">${esc(e.error)}</div>` : ""}
       </div>
     </div>
+    ${navCelular(vecinos)}
     <div class="modal-actions gx-botones">${botones}</div>`;
   pintarFlechasDeGasto(vecinos);
   if(idFoco){ const x = document.getElementById(idFoco); if(x) x.focus(); }
+  altoDelConcepto();
   destinoQueEntre();
+}
+// El concepto ocupa los renglones que necesita: se mide ya dibujado (con la ventana a la vista) y al escribir.
+function altoDelConcepto(){
+  const x = document.getElementById("gxConcepto");
+  if(!x || x.tagName !== "TEXTAREA" || gastoOverlay.hidden) return;
+  x.style.height = "auto";
+  x.style.height = x.scrollHeight + (x.offsetHeight - x.clientHeight) + "px";
 }
 // Lo que entra a lo ancho depende de la pantalla y de la letra, no solo de cuántas letras son: en un celular de 390 px,
 // «Todo el viaje | Guayaquil | Montañita | Quito» no entraba y corría la ventana de costado (30/11/2026). Se mide ya
@@ -30732,11 +30751,25 @@ function pintarFlechasDeGasto(v){
     const otro = gastoPorId(v.ids[v.i + dir]);
     b.disabled = !otro;
     b.innerHTML = chevronHtml(lado);
-    const nombre = otro ? (otro.concepto || otro.archivoNombre || "") : "";
-    b.setAttribute("aria-label", dir < 0 ? t("Gasto anterior","Previous expense","Despesa anterior","ההוצאה הקודמת") + (nombre ? `: ${nombre}` : "")
-      : t("Gasto siguiente","Next expense","Próxima despesa","ההוצאה הבאה") + (nombre ? `: ${nombre}` : ""));
+    b.setAttribute("aria-label", nombreDeFlecha(dir, otro));
     b.title = b.getAttribute("aria-label");
   });
+}
+const nombreDeFlecha = (dir, otro) => {
+  const nombre = otro ? (otro.concepto || otro.archivoNombre || "") : "";
+  return (dir < 0 ? t("Gasto anterior","Previous expense","Despesa anterior","ההוצאה הקודמת") : t("Gasto siguiente","Next expense","Próxima despesa","ההוצאה הבאה")) + (nombre ? `: ${nombre}` : "");
+};
+// En el celular las flechas de los costados no tienen lugar: van abajo, sobre «Borrar» y «Guardar», con palabras y el
+// «2 de 3» en el medio (lo eligió el usuario el 30/11 entre dos maquetas, «opción B»). En la compu esta fila no se ve.
+function navCelular(v){
+  if(!v || v.ids.length < 2) return "";
+  const boton = (dir, id, texto) => {
+    const otro = gastoPorId(v.ids[v.i + dir]), flecha = chevronHtml(dir < 0 ? "prev" : "next");
+    return `<button type="button" id="${id}" class="gx-nav-cel-b" data-action="gasto-vecino" data-dir="${dir}"${otro ? "" : " disabled"} aria-label="${esc(nombreDeFlecha(dir, otro))}">${dir < 0 ? flecha : ""}<span>${texto}</span>${dir > 0 ? flecha : ""}</button>`;
+  };
+  return `<div class="gx-nav-cel">${boton(-1, "gxCelAnt", t("Anterior","Previous","Anterior","הקודמת"))}
+      <span class="gx-contador" aria-live="polite">${esc(t("{a} de {b}","{a} of {b}","{a} de {b}","{a} מתוך {b}",{ a: v.i + 1, b: v.ids.length }))}</span>
+      ${boton(1, "gxCelSig", t("Siguiente","Next","Próxima","הבאה"))}</div>`;
 }
 async function irAGastoVecino(dir){
   const e = gastoEdit;
@@ -30749,9 +30782,9 @@ async function irAGastoVecino(dir){
   if(gastoEdit !== e) return;
   const volver = gastoReturnFocus;
   abrirGasto(id, volver);
-  // El foco queda en la flecha (para seguir pasando con Enter); si ya no hay más, en el concepto.
-  const b = document.getElementById(dir < 0 ? "gastoAnt" : "gastoSig");
-  if(b && !b.hidden && !b.disabled) b.focus();
+  // El foco queda en la flecha que se ve (para seguir pasando con Enter); si ya no hay más, donde lo dejó abrirGasto.
+  const b = (dir < 0 ? ["gastoAnt", "gxCelAnt"] : ["gastoSig", "gxCelSig"]).map(x => document.getElementById(x)).find(x => x && !x.hidden && !x.disabled && x.getClientRects().length);
+  if(b) b.focus();
 }
 // La nota de la moneda en un campo de observaciones: siempre está (oculta si no hay), para ponerla al día sin redibujar.
 const notaEnCampo = (id, nota) => `<span class="gx-obs-auto" id="${id}"${nota ? "" : " hidden"}><span class="gx-obs-auto-txt">${esc(nota)}</span> <small>${t("(se escribe sola)","(written automatically)","(escrita sozinha)","(נכתב אוטומטית)")}</small></span>`;
@@ -30920,6 +30953,10 @@ function gastoAlEscribir(el, alCambiar){
   let v = el.type === "checkbox" ? el.checked : el.value;
   if(["moneda", "rendidoMoneda"].includes(k) && alCambiar) v = String(v).trim().toUpperCase().slice(0, 3);
   if(k === "tarjeta") v = String(v).replace(/\D/g, "").slice(0, 4);
+  if(k === "concepto"){
+    if(/[\r\n]/.test(v)){ v = v.replace(/\s*[\r\n]+\s*/g, " "); el.value = v; }
+    altoDelConcepto();
+  }
   e.d[k] = v;
   if(e.faltan.includes(k)) e.faltan = e.faltan.filter(x => x !== k);
   if(k === "tipo") e.tipoAuto = false;
@@ -31379,6 +31416,7 @@ document.getElementById("gastoOverlay").addEventListener("focusout", ev => {
 document.getElementById("gastoOverlay").addEventListener("change", e => { acomodarMonto(e.target); if(gastoAlEscribir(e.target, true)) e.stopPropagation(); });
 gastoOverlay.addEventListener("click", e => { if(e.target === gastoOverlay) pedirCerrarGasto(); });
 gastoOverlay.addEventListener("keydown", e => {
+  if(e.key === "Enter" && e.target && e.target.id === "gxConcepto" && e.target.tagName === "TEXTAREA"){ e.preventDefault(); return; }
   if(e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
   if(e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
   const el = e.target;
@@ -31387,6 +31425,8 @@ gastoOverlay.addEventListener("keydown", e => {
   e.preventDefault();
   irAGastoVecino((e.key === "ArrowRight") !== isRTL() ? 1 : -1);
 });
+deslizarPara(gastoOverlay, dir => { if(gastoEdit && document.getElementById("confirmOverlay").hidden) irAGastoVecino(dir); });
+window.addEventListener("resize", () => { if(gastoEdit) altoDelConcepto(); });
 gastosArchivosInput.addEventListener("change", () => {
   const files = [...(gastosArchivosInput.files || [])];
   gastosArchivosInput.value = "";
