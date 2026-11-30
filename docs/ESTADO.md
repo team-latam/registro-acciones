@@ -87,7 +87,7 @@ anotó que el documento del módulo todavía llama «en la rama» a esas dos y q
 
 **Lo que tiene que hacer el usuario para que Drive empiece a copiar:** (1) pegar el link de la carpeta «Registro» en Administración › Gastos › Copia a Drive y tocar «Comprobar»; (2) mirar «Así se copiaría» con
 gastos de verdad; (3) prender el interruptor (viene apagado; con él apagado no se copia nada). La llave de la cuenta de Gastos (`GOOGLE_CUENTA_GASTOS`) ya se cargó el 28/11. **Conviene hacerlo recién cuando K1 esté
-resuelto** (un comprobante que queda en «Sin copiar» hoy no se puede volver a copiar: decisión D30 de `docs/AUDITORIA.md`).
+en `main`**: el botón «Reintentar» para los comprobantes que quedan en «Sin copiar» (decisión D30 de `docs/AUDITORIA.md`) está hecho y probado en la rama, y espera el OK del usuario con capturas.
 
 ## El video de presentación
 
