@@ -36,27 +36,34 @@ for(const [reducido, esperado] of [[true, "auto"], [false, "smooth"]]){
     Element.prototype.scrollIntoView = function(a){ window.__scroll.push({ quien: this.id || (this.dataset && (this.dataset.msId || this.dataset.postId)) || this.className, behavior: a && a.behavior }); return original.apply(this, arguments); };
   });
   const pedidos = () => p.evaluate(() => { const l = window.__scroll; window.__scroll = []; return l; });
+  // Espera (hasta 5 s) a que la app pida el desplazamiento de `quien` y un poco más para contar los repetidos: GitHub es más lento que este sandbox, y con una espera fija de
+  // 0,6 s «abrir un hito» salió una vez sin pedido y «Publicar el sitio» no publicó 2ca6fbc (30/11/2026; la misma prueba había pasado en la rama).
+  const esperarPedido = async quien => {
+    let todos = [];
+    for(let i = 0; i < 50; i++){ await p.waitForTimeout(100); todos = todos.concat(await pedidos()); if(todos.some(x => x.quien === quien)) break; }
+    await p.waitForTimeout(300); todos = todos.concat(await pedidos());
+    return todos.filter(x => x.quien === quien);
+  };
   const con = reducido ? "con menos movimiento" : "sin pedir menos movimiento";
 
   // 1) Abrir un hito de un proyecto (desde el Calendario o la campanita).
   await p.evaluate(() => { const x = document.createElement("button"); x.dataset.action = "cal-open"; x.dataset.postId = "proj1#m:h2"; document.body.appendChild(x); x.click(); x.remove(); });
-  await p.waitForTimeout(600);
-  const hito = (await pedidos()).filter(x => x.quien === "h2");
+  const hito = await esperarPedido("h2");
   eq(`${con}: abrir un hito pide un desplazamiento (la prueba mide algo)`, hito.length, 1);
   eq(`${con}: abrir un hito de un proyecto → «${esperado}»`, hito.map(x => x.behavior), [esperado]);
 
   // 2) Ir a un posteo desde «Buscar en todo».
   await tab(p, "feed"); await p.waitForTimeout(300);
   await p.click("#globalSearchInput"); await p.fill("#globalSearchInput", "Lima"); await p.waitForTimeout(350);
-  await click(p, '#globalResults [data-action="gs-post"]'); await p.waitForTimeout(600);
-  const posteo = (await pedidos()).filter(x => x.quien === "p5");
+  await click(p, '#globalResults [data-action="gs-post"]');
+  const posteo = await esperarPedido("p5");
   eq(`${con}: ir a un posteo pide un desplazamiento (la prueba mide algo)`, posteo.length, 1);
   eq(`${con}: ir a un posteo (gotoMention) → «${esperado}»`, posteo.map(x => x.behavior), [esperado]);
 
   // 3) Nueva rutina.
   await tab(p, "calendario"); await p.waitForTimeout(300);
-  await click(p, "#fabMain"); await click(p, '[data-action="new-rutina"]'); await p.waitForTimeout(600);
-  const rutina = (await pedidos()).filter(x => x.quien === "rutinaContent");
+  await click(p, "#fabMain"); await click(p, '[data-action="new-rutina"]');
+  const rutina = await esperarPedido("rutinaContent");
   eq(`${con}: «Nueva rutina» pide un desplazamiento (la prueba mide algo)`, rutina.length, 1);
   eq(`${con}: «Nueva rutina» → «${esperado}»`, rutina.map(x => x.behavior), [esperado]);
 
