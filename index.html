@@ -3491,10 +3491,12 @@
   @media (min-width:761px){
     .fl-hijos.con-scroll{ max-height:380px; overflow-y:auto; padding-inline-end:6px; margin-inline-end:-6px; }
   }
-  .fl-hijo{ display:grid; grid-template-columns:1fr auto; gap:2px 10px; padding:10px 12px; border:1px solid var(--border); border-radius:12px; cursor:pointer; background:var(--card); font:inherit; color:inherit; text-align:start; }
+  /* minmax(0,1fr) y overflow-wrap: «1fr» no baja del ancho de la palabra más larga, y una ciudad o una institución de la Agenda escrita como una sola
+     palabra larga (hasta 160 letras) estiraba la columna del costado de 320 a 529 px y le sumaba una barra de desplazamiento (auditoría del 30/11/2026, K3). */
+  .fl-hijo{ display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 10px; padding:10px 12px; border:1px solid var(--border); border-radius:12px; cursor:pointer; background:var(--card); font:inherit; color:inherit; text-align:start; }
   .fl-hijo:hover, .fl-hijo:focus-visible{ border-color:var(--celeste); }
-  .fl-hijo b{ font-size:14px; color:var(--ink); }
-  .fl-hijo small{ grid-column:1; font-size:12px; color:var(--text-muted); }
+  .fl-hijo b{ font-size:14px; color:var(--ink); min-width:0; overflow-wrap:anywhere; }
+  .fl-hijo small{ grid-column:1; font-size:12px; color:var(--text-muted); min-width:0; overflow-wrap:anywhere; }
   .fl-hijo .n{ grid-row:1 / span 3; grid-column:2; align-self:center; font-weight:800; color:var(--ink); }
   .fl-hijo .fl-hijo-ag{ color:var(--ink); }
   .fl-hijo.sin-act b{ color:var(--text-muted); }

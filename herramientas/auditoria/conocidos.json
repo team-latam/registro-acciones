@@ -133,5 +133,20 @@
     "que": "Texto con cantidad sin singular («{n} …s» sin rama para 1)",
     "contiene": "{n} días",
     "porque": "La vista de «N días» del Calendario va de 2 a 7 (customDaysCount): nunca 1. Revisado el 24/11/2026."
+  },
+  {
+    "que": "Un correo en el repo público",
+    "contiene": "brujula@proyecto.iam",
+    "porque": "Dirección inventada de una cuenta de servicio, de supabase/functions/_pruebas/brujula.mjs: `proyecto.iam` no es un dominio (el real termina en .gserviceaccount.com). Revisado el 30/11/2026."
+  },
+  {
+    "que": "Un correo en el repo público",
+    "contiene": "gastos@proyecto.iam",
+    "porque": "Dirección inventada de una cuenta de servicio, de supabase/functions/_pruebas/gastos_drive_funcion.mjs: `proyecto.iam` no es un dominio. Revisado el 30/11/2026."
+  },
+  {
+    "que": "Texto con cantidad sin singular («{n} …s» sin rama para 1)",
+    "contiene": "{n} destinos",
+    "porque": "«{n} destinos» sale solo para un viaje (`esViaje`: 2 o más destinos); con uno solo, el viaje deja de ser viaje (se borran sus filas, 32-gastos-destinos.sql). Nunca es 1. Revisado el 30/11/2026."
   }
 ]

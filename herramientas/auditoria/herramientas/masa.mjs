@@ -20,10 +20,13 @@
    No aprueba ni desaprueba: devuelve hallazgos para verificar (ver
    METODO.md). Con AUDITORIA_RAPIDO=1 se saltea la escala grande.
    ====================================================================== */
-import { abrirNavegador, entrar, ADMIN, BASE, hace, dia, tab, click, irAdmin } from "../../pruebas/app_de_mentira.mjs";
+import { abrirNavegador, entrar as entrarSuelto, ADMIN, BASE, hace, dia, tab, click, irAdmin } from "../../pruebas/app_de_mentira.mjs";
 import { hallazgo, entregar } from "./comun.mjs";
 
 const out = [];
+// Cuántas veces se abrió la app para medir: «0 hallazgos» sin esto no se distingue de «no llegó a ninguna pantalla» (RECURRENTES, «Una herramienta que da 0 hallazgos sin decir qué midió»).
+let aperturas = 0;
+const entrar = (...a) => { aperturas++; return entrarSuelto(...a); };
 const RAPIDO = process.env.AUDITORIA_RAPIDO === "1" || process.env.RAPIDO === "1";
 // Un azar que se repite (mulberry32), con la semilla que se le pase.
 const azarCon = semilla => { let s = semilla >>> 0; return () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
@@ -223,4 +226,5 @@ for(const [nombre, armar] of ESCALAS){
   }
 }
 await b.close();
+out.push(hallazgo("masa", aperturas ? "dato" : "importante", aperturas ? `Masa crítica: la app se abrió ${aperturas} veces para medir${RAPIDO ? " (rápido: sin el equipo grande)" : ""}` : "Masa crítica: no midió nada (la app no se abrió ni una vez)"));
 entregar("masa", out);

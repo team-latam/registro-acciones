@@ -122,14 +122,18 @@ for(const f of archivos){
   // «sk_(?:live)_» y no la palabra junta: si no, esta misma línea se marcaba
   // como llave (7/10/2026).
   if(/service_role["']?\s*[:=]\s*["']ey|sk_(?:live)_|-----BEGIN [A-Z ]*PRIVATE KEY/.test(txt)) out.push(hallazgo("seguridad", "urgente", "Parece una llave secreta en el repo", f));
+  // Un identificador (UUID) de una prueba tiene grupos de cifras separados por guiones y se parece a un teléfono (30/11/2026: nueve falsas alarmas en las
+  // pruebas de Gastos). Lo que cae adentro de uno no se mira; alcanza con el principio (cuatro grupos), porque algunas pruebas lo arman por partes.
+  const uuids = [...txt.matchAll(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-/gi)].map(u => [u.index, u.index + u[0].length]);
+  const enUuid = pos => uuids.some(([a, b]) => pos >= a && pos < b);
   // Grupos de 1 a 5 cifras separados por espacios o guiones, de 10 a 13 cifras
   // en total: así entra el «9» de los celulares de Argentina («+54 9 351 …»),
   // que el patrón de antes no veía, y por eso nombres y teléfonos del Mapeo
   // quedaron en las pruebas de la Agenda del 12 al 24/10/2026 (S4).
   for(const t of txt.matchAll(/(?<![\w.:\/#-])\+?\d{1,4}(?:[ -]\(?\d{1,5}\)?){2,5}(?![\w.:\/-])/g))
-    if(!esDibujo(f, txt, t.index) && !/^0{6,}/.test(t[0]) && t[0].replace(/\D/g, "").length >= 10 && t[0].replace(/\D/g, "").length <= 13 && !/\d{4}-\d{2}-\d{2}/.test(t[0]) && !INVENTADO.test(t[0]) && !/viewBox="$/.test(txt.slice(Math.max(0, t.index - 9), t.index)) && !/^0 0 /.test(t[0])) { out.push(hallazgo("datos personales", "importante", "Parece un teléfono", f, recortar(t[0]))); break; }
+    if(!esDibujo(f, txt, t.index) && !enUuid(t.index) && !/^0{6,}/.test(t[0]) && t[0].replace(/\D/g, "").length >= 10 && t[0].replace(/\D/g, "").length <= 13 && !/\d{4}-\d{2}-\d{2}/.test(t[0]) && !INVENTADO.test(t[0]) && !/viewBox="$/.test(txt.slice(Math.max(0, t.index - 9), t.index)) && !/^0 0 /.test(t[0])) { out.push(hallazgo("datos personales", "importante", "Parece un teléfono", f, recortar(t[0]))); break; }
   for(const t of txt.matchAll(/(?<![\d.])\+?\d{2,3}[\s-]?\(?\d{2,4}\)?[\s-]?\d{3,4}[\s-]\d{3,4}(?![\d.])/g))
-    if(!/\d{4}-\d{2}-\d{2}/.test(t[0]) && !INVENTADO.test(t[0]) && !/viewBox="$/.test(txt.slice(Math.max(0, t.index - 9), t.index))) { out.push(hallazgo("datos personales", "importante", "Parece un teléfono", f, recortar(t[0]))); break; }
+    if(!enUuid(t.index) && !/\d{4}-\d{2}-\d{2}/.test(t[0]) && !INVENTADO.test(t[0]) && !/viewBox="$/.test(txt.slice(Math.max(0, t.index - 9), t.index))) { out.push(hallazgo("datos personales", "importante", "Parece un teléfono", f, recortar(t[0]))); break; }
   // El formato de Estados Unidos y Canadá, «(NNN) NNN-NNNN», con el código de
   // área entre paréntesis: el patrón de arriba no lo veía, y el 10/10/2026 un
   // teléfono real que estaba en un comentario del código viejo se copió, por

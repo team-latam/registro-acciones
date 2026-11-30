@@ -58,6 +58,9 @@ for(const c of COMBOS){
 }
 
 /* --- Las ventanas, una por una (en escritorio y en celular) --- */
+// Ventanas que se abren desde un menú que se cierra con ellas: el foco vuelve a quien abrió el menú, no al ítem (que queda escondido: visibility:hidden, desde
+// el 24/11/2026, H10). «Nuevo evento» se abre desde el menú del «+»; al cerrarla el foco vuelve al «+» (#fabMain), que es lo correcto (auditoría del 30/11, falsa alarma).
+const RETORNO = { "Nuevo evento": "#fabMain" };
 const VENTANAS = [
   ["Nuevo evento", async p => { await click(p, "#fabMain"); return '[data-action="new-evento"]'; }],
   ["Perfil de una persona", async p => '.post [data-action="show-user-profile"]'],
@@ -150,12 +153,12 @@ for(const vp of [{ width: 1280, height: 800 }, { width: 1440, height: 1000 }, { 
       else { noSeRepitio = true; out.push(hallazgo("ventanas", "dato", "Con Tab, el foco se escapó una vez y no se repitió", donde, "1.ª: " + primera.camino.slice(-6).join(" → ") + " · 2.ª: sin escapar")); }
     }
     await p.keyboard.press("Escape"); await p.waitForTimeout(350);
-    const despues = await p.evaluate(sel => ({ abierta: [...document.querySelectorAll('[role="dialog"]')].some(e => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden"),
+    const despues = await p.evaluate(([sel, alt]) => ({ abierta: [...document.querySelectorAll('[role="dialog"]')].some(e => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden"),
       // Si el botón que la abrió ya no existe (un resultado de «Buscar en
       // todo», que se cierra al elegir), alcanza con que el foco no se pierda.
       volvio: !!document.activeElement && (document.querySelector("[data-auditoria-abre]")
-        ? (document.activeElement.matches(sel) || !!document.activeElement.closest(sel.split(",")[0]))
-        : document.activeElement !== document.body) }), sel);
+        ? (document.activeElement.matches(sel) || !!document.activeElement.closest(sel.split(",")[0]) || (!!alt && document.activeElement.matches(alt)))
+        : document.activeElement !== document.body) }), [sel, RETORNO[nombre] || ""]);
     if(despues.abierta) out.push(hallazgo("ventanas", "medio", "Escape no la cierra", donde));
     else if(!despues.volvio) out.push(hallazgo("ventanas", noSeRepitio ? "dato" : "bajo", "Al cerrar, el foco no vuelve al botón que la abrió", donde, noSeRepitio ? "después de un Tab que se escapó una vez y no se repitió" : ""));
     await p.close();
