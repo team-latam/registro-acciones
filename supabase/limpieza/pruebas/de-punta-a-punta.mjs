@@ -203,6 +203,11 @@ const estado = (extra = {}) => ({ estado: { total: 120, huerfanos: ["posts/p1/im
   eq("si habría que mover demasiado, no se toca NADA", [r.movidas, r.borradas], [[], []]);
   eq("y la corrida queda en rojo para que alguien mire", [r.codigo, r.resultado.frenado], [1, true]);
   eq("diciendo por qué", r.texto.includes("No se tocó nada"), true);
+  // K6 (30/11/2026): el registro es público: cuando frena cuenta (por carpeta, por día) pero no lista los archivos; para verlos, «en seco» con «sin tope».
+  eq("al frenar, el registro no lista ninguna ruta de archivo", [/  - posts\//.test(r.texto), r.texto.includes("posts/p0/img0.jpg"), r.texto.includes("Por carpeta: posts: 41")], [false, false, true]);
+  eq("y dice cómo verlos: en seco con sin tope", r.texto.includes("«en seco» junto con «sin tope»"), true);
+  const verLista = await correr({ EN_SECO: "1", SIN_TOPE: "1" }, estado({ huerfanos: muchos }));
+  eq("en seco con sin tope sí los lista (es la forma de mirarlos)", [verLista.movidas, verLista.texto.includes("  - posts/p0/img0.jpg")], [[], true]);
 
   const s = await correr({ SIN_TOPE: "1" }, estado({ huerfanos: muchos }));
   eq("pedido a mano, sin tope, se mueve", s.movidas.length, 41);

@@ -36,6 +36,11 @@ en el nombre del archivo) y, de los de Gastos, **si la fila a la que
 pertenecían todavía existe** (se borró, sigue sin comprobante o sigue con
 otro). Son solo cantidades: el registro de la corrida es público.
 
+Cuando frena **no lista los archivos** (desde el 30/11/2026, decisión D32 de
+`docs/AUDITORIA.md`: cada ruta nombra un gasto o un posteo, y el registro lo
+puede leer cualquiera). Para ver la lista: a mano, **«en seco» junto con «sin
+tope»**: no mueve ni borra nada y la imprime en el registro de esa corrida.
+
 ## A mano
 
 En https://github.com/team-latam/registro-acciones/actions → **Limpieza

@@ -192,7 +192,9 @@ async function main(){
       + ` Si la lista está bien, se corre a mano con «sin tope».\n`);
     console.log(resumen(huerfanos));
     console.log((await queFilasSiguen(huerfanos)) + "\n");
-    console.log(muestra(huerfanos, 30));
+    // Sin la lista de archivos: este registro es público y cada ruta nombra un gasto o un posteo (decidido por el usuario el 30/11/2026, docs/AUDITORIA.md, K6/D32).
+    // Para verla: «en seco» junto con «sin tope» (no mueve ni borra nada), que la imprime en el registro de esa corrida a mano.
+    console.log(`La lista de archivos no se muestra acá (este registro es público). Para verla: a mano, «en seco» junto con «sin tope».`);
     process.exitCode = 1;
     return { movidos: 0, borrados: 0, frenado: true, fallas };
   }
