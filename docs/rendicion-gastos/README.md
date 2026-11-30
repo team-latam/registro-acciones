@@ -110,7 +110,7 @@ tocan eventos, comentarios ni la Agenda); se hace por etapas chicas; Drive y el 
 5. Abrirlo a más personas (**hecho el 19/11**: abierto a todo el equipo, punto 14), y las estadísticas (**diseñadas el
    19/11**, con piloto y plano: ver «Estadísticas, rol Finanzas y análisis»; falta construirlas).
 
-### Etapa 2, la copia a Drive (se empezó el 25/11/2026; en la rama, sin subir a `main` hasta el OK del usuario)
+### Etapa 2, la copia a Drive (se empezó el 25/11/2026; **llegó a `main` la noche del 28/11/2026**: el OK del usuario no quedó anotado y el 30/11 dijo que no lo recuerda, auditoría K7)
 
 **Lo que eligió el usuario:**
 - (25/11) Se empieza por la **copia a Drive**, antes que la carga al Sheet (etapa 3); la conexión con Google que se arma acá es la misma que va a usar el Sheet.
@@ -164,7 +164,7 @@ interruptor**). Después, la primera prueba real: pegar «Registro», mirar «As
 **Pendiente de decidir:** cuándo un viaje es «de otra persona» (el nombre «Lugar - Persona» de las carpetas de hoy); por ahora la función lo soporta pero la base manda siempre «propio».
 Y los comprobantes de la cuenta corriente (recibos de adelantos y cambios de moneda), que van en otras rutas del bucket, todavía no se copian.
 
-### Viajes con varios destinos (28/11/2026; en la rama, sin subir a `main` hasta el OK del usuario)
+### Viajes con varios destinos (28/11/2026; **llegó a `main` la noche del 28/11/2026**, junto con la etapa 2: ver el aviso de arriba, auditoría K7)
 
 **Lo pidió el usuario** al ir a Ecuador (Guayaquil y Montañita): para los gastos es **un solo viaje** (una carpeta de Drive, una rendición, un total); para el cierre de la visita y
 la información siguen siendo **dos actividades**. Y quiere ver **cuánto se gastó en cada destino**, sean 2, 3 o más. Lo mostré en una maqueta con la app de verdad (capturas) y

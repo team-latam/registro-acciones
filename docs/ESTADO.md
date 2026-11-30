@@ -83,7 +83,7 @@ sigue apagado («por ahora no»). Detalle en `docs/brujula/README.md`.
 
 `docs/rendicion-gastos/README.md` tiene lo decidido, las etapas y en qué parte va cada cosa. Cada parte nueva se sube a `main` con el OK del usuario, con capturas (al llegar a `main`, el SQL se aplica a la base
 real). El módulo está abierto al equipo desde el 19/11, y en `main` hay también, desde la noche del 28/11, **la copia de los comprobantes a Drive (etapa 2)** y **los viajes con varios destinos**. La auditoría del 30/11 (K7)
-anotó que el documento del módulo todavía llama «en la rama» a esas dos y que no encuentra anotado el OK del usuario para subirlas: hay que confirmarlo y corregir el texto.
+anotó que no hay anotado el OK del usuario para subirlas y, preguntado, dijo que no lo recuerda; el documento del módulo ya dice que están en `main`.
 
 **Lo que tiene que hacer el usuario para que Drive empiece a copiar:** (1) pegar el link de la carpeta «Registro» en Administración › Gastos › Copia a Drive y tocar «Comprobar»; (2) mirar «Así se copiaría» con
 gastos de verdad; (3) prender el interruptor (viene apagado; con él apagado no se copia nada). La llave de la cuenta de Gastos (`GOOGLE_CUENTA_GASTOS`) ya se cargó el 28/11. **Conviene hacerlo recién cuando K1 esté
