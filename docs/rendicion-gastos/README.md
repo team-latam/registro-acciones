@@ -782,7 +782,7 @@ que llega tarde, al final del PDF con los números que siguen. Cómo quedó cada
   - Sin la etiqueta «en prueba» en la pantalla ni en Administración.
 - **15 — La ventana del gasto en el iPhone se corría de costado y no tenía flechas** (30/11, con captura de su iPhone:
   «no debería dar barras laterales… no me da la posibilidad de moverme al siguiente gasto»; y que se revise en todo el
-  sistema). **Hecho en la rama** (`claude/inspiring-curie-ro1tgh`; a `main` con su OK):
+  sistema). **Hecho y publicado el 30/11**, en dos partes, cada una con su OK:
   - **La barra de costado**: Safari en el iPhone le impone `content-box` al campo de fecha del sistema y con
     `width:100%` medía 25 px de más. Los cuatro campos de fecha de Gastos van ahora sin la apariencia del sistema (en la
     compu se ven igual); en 320 px tampoco entraba «Tarjeta | Efectivo | Transferencia» (menos relleno adentro de los
@@ -800,8 +800,9 @@ que llega tarde, al final del PDF con los números que siguen. Cómo quedó cada
     de arriba se esconde en el celular). Pidió también **deslizar el dedo** para pasar (como en el visor de fotos:
     `deslizarPara`; con algo cambiado, pregunta antes) y que **el nombre largo se lea entero**: el concepto es ahora un
     campo de varios renglones que crece con el texto (`altoDelConcepto`; Enter no lo parte y lo pegado con renglones
-    queda en uno). Prueba: `herramientas/pruebas/gastos_ventana_celular_test.mjs`. **En la rama, a `main` con su OK y
-    capturas.**
+    queda en uno). Prueba: `herramientas/pruebas/gastos_ventana_celular_test.mjs`. **Publicado el 30/11** con su OK,
+    después de ver las capturas (en un gasto sin confirmar quedan tres filas abajo y el formulario se ve más bajo: se le
+    dijo y lo aceptó así).
 
 **Para toda la tanda** (18/11: «Hay mucho texto, mucha explicación, podría ser más directo. No es difícil lo que
 tenemos que poner»): en todas las pantallas de Gastos, menos texto. Cada botón dice lo que hace; como mucho una
