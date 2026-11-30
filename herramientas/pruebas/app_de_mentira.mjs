@@ -371,6 +371,14 @@ export async function revisarRecortes(p, estado){
         if(cortaX || cortaY){ fallas.push({ tipo: "anillo de foco cortado" + (cortaX ? " (costado)" : " (arriba/abajo)"), el: nombre(e), por: nombre(c.a), ext }); break; }
       }
     }
+    // 3) Una caja que se desplaza hacia abajo y, sin querer, también de costado (30/11/2026). Lo de arriba la tomaba por un
+    //    carrusel y la dejaba pasar: así se escapó la ventana del gasto en el iPhone (los rótulos cortados a la izquierda).
+    //    Un carrusel de verdad se desplaza solo de costado; la grilla de la semana del Calendario, para los dos lados a propósito.
+    for(const a of document.querySelectorAll("body *")){
+      if(a.scrollWidth <= a.clientWidth + 1 || a.scrollHeight <= a.clientHeight + 1 || !visible(a) || a.matches(".cal-grid-body")) continue;
+      const cs = getComputedStyle(a);
+      if(/auto|scroll/.test(cs.overflowX) && /auto|scroll/.test(cs.overflowY)) fallas.push({ tipo: "se desplaza hacia abajo y también se corre de costado", el: nombre(a), px: a.scrollWidth - a.clientWidth });
+    }
     if(document.documentElement.scrollWidth > vw + 1){
       // Quién la estira: lo que asoma por fuera del contenido (#viewRoot),
       // a la izquierda o a la derecha, sin contar lo fijo ni lo que está

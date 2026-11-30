@@ -164,6 +164,13 @@
     --acento-fuerte:#6fd8ec;
   }
   *{box-sizing:border-box;}
+  /* El campo de fecha del sistema (lo usa Gastos; el resto del sitio tiene el selector propio): en el iPhone, Safari
+     le impone box-sizing:content-box mientras tenga la apariencia del sistema, así que con width:100% medía de más
+     el relleno y el borde (~25 px) y la ventana del gasto se corría de costado (lo mostró el usuario el 30/11/2026).
+     Sin esa apariencia respeta border-box y la fecha queda a la izquierda como los demás campos; en la compu se ve
+     igual (el calendario sigue). herramientas/pruebas/fecha_iphone_test.mjs lo imita y lo controla. */
+  input[type=date]{ -webkit-appearance:none; appearance:none; }
+  input[type=date]::-webkit-date-and-time-value{ text-align:start; min-height:1.4em; }
   /* El <small> sin tamaño propio lo achica el navegador a «smaller» (10 px dentro
      de un texto de 12): con este piso nunca baja de 12 (crítica del 28/10/2026). */
   small{ font-size:max(12px, .85em); }
@@ -1601,7 +1608,8 @@
   @media (max-width:640px){
     .modal.gx-modal, .modal.gx-modal.gx-con-flechas{ height:calc(100vh - 16px); width:calc(100vw - 16px); }
     .gx-nav{ display:none !important; }
-    .gx-ventana{ display:flex; flex-direction:column; gap:12px; overflow-y:auto; }
+    /* Solo hacia abajo: lo que no entrara a lo ancho se ve cortado (y lo detecta la prueba), nunca la ventana corrida de costado. */
+    .gx-ventana{ display:flex; flex-direction:column; gap:12px; overflow-y:auto; overflow-x:hidden; }
     .gx-v-form{ overflow:visible; padding:0; }
     .gx-v-comp{ flex:none; }
     .gx-comp{ flex:none; height:200px; min-height:0; }
@@ -1626,6 +1634,11 @@
     .gastos-view .admin-cabecera{ grid-template-columns:minmax(0,1fr); }
     .gastos-view .admin-cab-acc{ grid-column:1; grid-row:auto; margin-top:8px; }
     .gx-botones button{ flex:1 1 auto; }
+  }
+  /* En un celular angosto (320–360 px) «Tarjeta | Efectivo | Transferencia» pedía hasta 300 px y había 256: la ventana del gasto
+     se corría de costado (30/11/2026). Con menos relleno adentro de cada botón entra, en los cuatro idiomas y con letra ancha. */
+  @media (max-width:360px){
+    .gx-seg .gx-opc{ padding-inline:6px; font-size:13px; }
   }
 
   /* ---------- Auth gate (login / pendiente / rechazado) ---------- */

@@ -52,6 +52,7 @@ errores_amables_test.mjs 15
 errores_formulario_test.mjs 5
 ex_test.mjs 1
 extractor_test.mjs 8
+fecha_iphone_test.mjs 9
 fechas_escritas_test.mjs 1
 ficha_celular_test.mjs 10
 ficha_lugar_a11y_test.mjs 6

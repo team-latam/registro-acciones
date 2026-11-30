@@ -92,6 +92,22 @@ detecta:* `ficha_celular_test.mjs` (con 390 y con 320 de ancho). *Regla:* el
 botón de una sola palabra o dos lleva `white-space:nowrap; flex:none`; lo
 que se parte es el título.
 
+**Una ventana que se desplaza hacia abajo y se corre de costado.** La ventana
+del gasto en el iPhone del usuario (30/11/2026): los rótulos cortados a la
+izquierda («CHA», «E QUÉ DESTINO?»). *Por qué:* dos cosas que asomaban unos
+px y la caja, que se desplaza hacia abajo, también lo hacía de costado: el
+campo de fecha del sistema (Safari en el iPhone le impone `content-box`, y
+con `width:100%` medía 25 px de más; Chromium no lo hace) y, en 320 px,
+«Tarjeta | Efectivo | Transferencia». La revisión de recortes tomaba
+cualquier caja que se corre de costado por un carrusel a propósito y no lo
+veía. *Se detecta:* la revisión de recortes (`revisarRecortes`, en todos los
+barridos) ahora marca la caja que se desplaza para los dos lados (salvo la
+semana del Calendario), y `herramientas/pruebas/fecha_iphone_test.mjs` imita
+lo del iPhone. *Regla:* un campo de fecha del sistema va con
+`appearance:none` (ya está para todos); una caja que se desplaza hacia
+abajo, en el celular, lleva `overflow-x:hidden`; un renglón de botones
+pegados se mide en 320 px con letra ancha.
+
 ## Datos
 
 **Fechas corridas un día.** *Por qué:* `toISOString()` da la fecha en UTC;

@@ -780,6 +780,20 @@ que llega tarde, al final del PDF con los números que siguen. Cómo quedó cada
     las de rutina ni en las canceladas, ni a un integrante en una actividad donde no participó.
   - **El recorrido de bienvenida** tiene un paso de Gastos (cuatro idiomas), entre Proyectos y Reportes.
   - Sin la etiqueta «en prueba» en la pantalla ni en Administración.
+- **15 — La ventana del gasto en el iPhone se corría de costado y no tenía flechas** (30/11, con captura de su iPhone:
+  «no debería dar barras laterales… no me da la posibilidad de moverme al siguiente gasto»; y que se revise en todo el
+  sistema). **Hecho en la rama** (`claude/inspiring-curie-ro1tgh`; a `main` con su OK):
+  - **La barra de costado**: Safari en el iPhone le impone `content-box` al campo de fecha del sistema y con
+    `width:100%` medía 25 px de más. Los cuatro campos de fecha de Gastos van ahora sin la apariencia del sistema (en la
+    compu se ven igual); en 320 px tampoco entraba «Tarjeta | Efectivo | Transferencia» (menos relleno adentro de los
+    botones de 360 px para abajo); y la ventana, en el celular, solo se desplaza hacia abajo. Prueba nueva:
+    `herramientas/pruebas/fecha_iphone_test.mjs` (imita al iPhone). En el resto del sistema (barrido de 320 a 768 px,
+    en hebreo y con letra ancha) no había otra; las dos cajas que se deslizan de costado a propósito son la semana del
+    Calendario y el menú de Administración. La revisión de recortes ahora marca toda caja que se desplace para los dos
+    lados (era el agujero por el que se escapó).
+  - **Las flechas en el celular**: en la compu están a los costados de la ventana; en el celular no había lugar y se
+    escondían, así que solo quedaba «2 de 3». Se le mostraron dos maquetas (arriba, junto al estado; o abajo, sobre
+    «Borrar» y «Guardar», con «Anterior» y «Siguiente»): **falta que elija**.
 
 **Para toda la tanda** (18/11: «Hay mucho texto, mucha explicación, podría ser más directo. No es difícil lo que
 tenemos que poner»): en todas las pantallas de Gastos, menos texto. Cada botón dice lo que hace; como mucho una
