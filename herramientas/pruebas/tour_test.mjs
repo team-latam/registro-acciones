@@ -69,6 +69,9 @@ const globo = p => p.evaluate(() => {
 // Recorre el tour entero tocando «Siguiente» hasta «Listo». Devuelve cada paso.
 async function recorrer(p){
   const pasos = [];
+  // El primer globo sale un instante después de entrar: en una máquina lenta (GitHub, en hebreo) se llegaba antes y salía una lista vacía.
+  // Si nunca sale, no se cuelga: sigue con la lista vacía y la prueba falla por lo que corresponde.
+  await p.waitForSelector("#tourLayer:not([hidden]) .tour-callout", { timeout: 8000 }).catch(() => {});
   for(let i = 0; i < 20 && await hayGlobo(p); i++){
     pasos.push(await globo(p));
     const fin = await p.$('#tourLayer [data-action="close-tour"].btn-mini');
