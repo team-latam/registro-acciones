@@ -41,7 +41,7 @@ function igual(a, b) {
 
 // Sin mayúsculas, sin tildes y con los espacios juntos: «Iván» = «ivan».
 function normalizar(t) {
-  return String(t == null ? "" : t).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+  return String(t == null ? "" : t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
 }
 
 // Un nombre de carpeta o de archivo: sin barras ni caracteres que Drive no quiere, y con un largo razonable.
