@@ -525,9 +525,14 @@ for(const [quien, nombre, gastos, rotulo] of [[ANA.email, ANA.name, { prendido: 
   const { p, errores } = await entrar(b, ADMIN, PERS[0].name, { viewport: vp, base, iniciar: XLSX_FALSO });
   await irGastos(p); await irRendiciones(p);
   const ids = () => p.$$eval(".gx-grupos .gx-tarjeta", l => l.map(e => e.dataset.id));
-  eq("el admin ve las rendiciones de todo el equipo, la más nueva primero", await ids(), ["ren_ana", "ren_diego", "ren_rutina", "ren_mvd", "ren_x2", "ren_x1"]);
+  // La lista va por la fecha de la actividad (la de Rosario es de hace 2 días) y, en una rutina, por su mes (el día 1). Los días 1 y 2 de
+  // cada mes la rutina del mes queda más nueva que Rosario y va primero: la app la ordena bien, lo que cambiaba era el orden esperado
+  // (falló el 1/12/2026 en GitHub). Se calcula con la misma regla en vez de suponer que hoy es día 3 o más.
+  const rutinaPrimero = (new Date().toISOString().slice(0, 7) + "-01") > new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10);
+  eq("el admin ve las rendiciones de todo el equipo, la más nueva primero", await ids(),
+    rutinaPrimero ? ["ren_rutina", "ren_ana", "ren_diego", "ren_mvd", "ren_x2", "ren_x1"] : ["ren_ana", "ren_diego", "ren_rutina", "ren_mvd", "ren_x2", "ren_x1"]);
   eq("…las de otros, con de quién son; las suyas, sin el nombre", await p.$$eval(".gx-grupos .gx-tarjeta", (l, ns) => l.map(e => ns.find(n => e.querySelector(".gx-t-txt small").textContent.includes(n)) || ""),
-    PERS.slice(0, 3).map(x => x.name)), [PERS[1].name, PERS[2].name, "", "", PERS[2].name, PERS[2].name]);
+    PERS.slice(0, 3).map(x => x.name)), rutinaPrimero ? ["", PERS[1].name, PERS[2].name, "", PERS[2].name, PERS[2].name] : [PERS[1].name, PERS[2].name, "", "", PERS[2].name, PERS[2].name]);
   eq("los filtros: desde, hasta, persona y estado", await p.$$eval(".gx-filtros .gx-et", l => l.map(e => e.textContent)), ["Desde", "Hasta", "Persona", "Estado"]);
   const nGastos = (await tabla(p, "gastos")).filter(g => ["ren_ana", "ren_diego", "ren_rutina", "ren_mvd"].includes(g.rendicion_id)).length;
   eq("el resumen: cuántas rendiciones y gastos, y el total por moneda", await p.$eval(".gx-hresumen b", e => e.textContent), `6 rendiciones · ${nGastos} gastos`);
