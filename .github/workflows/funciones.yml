@@ -188,6 +188,8 @@ jobs:
               if(c && c.ok === true) dicho = "✓ El puente contesta, reconoce la clave y ve «Registro»";
               else if(c && c.motivo === "clave") dicho = "✗ El puente contesta pero no reconoce la clave: la de GitHub no es la de las propiedades del script";
               else if(c && c.motivo === "carpeta") dicho = "✗ El puente contesta pero no ve «Registro»: falta la propiedad REGISTRO o es de otra carpeta";
+              else if(!c && r.status === 404) dicho = "✗ Esa dirección no existe: copiala de nuevo desde Implementar › Administrar implementaciones (termina en /exec)";
+              else if(!c && r.ok) dicho = "✗ La dirección contestó una página y no la respuesta del puente: en la implementación tiene que decir «Ejecutar como: Yo» y «Quién tiene acceso: Cualquier persona»";
             }catch(e){ /* sin respuesta */ }
             console.log(dicho);' | tee -a "$GITHUB_STEP_SUMMARY"
 

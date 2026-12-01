@@ -7,6 +7,7 @@
    con personas inventadas.
    ====================================================================== */
 import fs from "node:fs";
+import http from "node:http";
 import vm from "node:vm";
 import { copiarPorPuente, planDeDestino, nombreDelArchivo } from "../_compartido/gastos_drive.mjs";
 
@@ -43,6 +44,8 @@ function armar({ propiedades = { CLAVE, REGISTRO }, registroExiste = true } = {}
     return c;
   };
   m.registro = carpeta("Registro", null, REGISTRO);
+  m.raiz = carpeta("Mi unidad", null, "root");   // «Mi unidad › LatAm › Registro», como en la cuenta del equipo
+  m.latam = carpeta("LatAm", m.raiz); m.raiz.hijas.push(m.latam); m.latam.hijas.push(m.registro);
   m.hijas = c => c.hijas.map(h => h.nombre);
   m.carpeta = (nombre, padre = m.registro) => { const c = carpeta(nombre, padre); padre.hijas.push(c); return c; };
   m.buscar = (...camino) => camino.reduce((c, n) => c && c.hijas.find(h => h.nombre === n), m.registro);
@@ -51,20 +54,23 @@ function armar({ propiedades = { CLAVE, REGISTRO }, registroExiste = true } = {}
   const props = { ...propiedades };
   const contexto = {
     ContentService: { createTextOutput: s => ({ texto: s, setMimeType(t){ this.tipo = t; return this; } }), MimeType: { JSON: "JSON" } },
-    PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null) }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = v; } }) },
     LockService: { getScriptLock: () => ({ tryLock: () => { m.tomado++; return !m.bloqueado; }, releaseLock: () => { m.soltado++; } }) },
-    DriveApp: { getFolderById: i => { m.aperturas++; if(m.fallas.registro) throw new Error(m.fallas.registro); if(i === REGISTRO && registroExiste) return m.registro.obj; throw new Error("No se encontró el elemento con ID: " + i); } },
+    DriveApp: { getRootFolder: () => { if(m.fallas.raiz) throw new Error(m.fallas.raiz); return m.raiz.obj; }, getFolderById: i => { m.aperturas++; if(m.fallas.registro) throw new Error(m.fallas.registro); if(i === REGISTRO && registroExiste) return m.registro.obj; throw new Error("No se encontró el elemento con ID: " + i); } },
     Utilities: {
       base64Decode: s => { m.decodificaciones++; if(!/^[A-Za-z0-9+/=]+$/.test(s)) throw new Error("Invalid argument: base64"); return Array.from(Buffer.from(s, "base64")); },
       newBlob: (bytes, tipo, nombre) => ({ bytes, tipo, nombre }),
+      getUuid: () => crypto.randomUUID(),
     },
     Logger: { log: t => m.log.push(String(t)) },
   };
   vm.createContext(contexto);
-  const script = vm.runInContext(FUENTE + "\n;({ doPost, doGet, revisar })", contexto);
+  const script = vm.runInContext(FUENTE + "\n;({ doPost, doGet, revisar, preparar })", contexto);
   m.post = cuerpo => JSON.parse(script.doPost({ postData: { contents: typeof cuerpo === "string" ? cuerpo : JSON.stringify(cuerpo) } }).texto);
   m.get = () => JSON.parse(script.doGet().texto);
   m.revisar = () => script.revisar();
+  m.preparar = () => script.preparar();
+  m.props = props;
   return m;
 }
 const RUTA = [["2026"], ["Control de Gastos"], ["Ana", "anita", "Ana Pérez"], ["11. Noviembre"], ["Quito y Guayaquil"]];
@@ -233,6 +239,45 @@ const subir = (m, extra = {}) => m.post({ clave: CLAVE, accion: "subir", registr
   eq("revisar no cuenta la clave", ok.log.some(l => l.includes(CLAVE)), false);
 }
 
+/* ---------- «preparar» (lo que corre una vez quien lo instala: inventa la clave y encuentra «Registro») ---------- */
+{
+  const m = armar({ propiedades: {} }); m.preparar();
+  const clave = m.props.CLAVE;
+  eq("preparar, con todo vacío: guarda una clave larga y el ID de «LatAm › Registro»", [/^[0-9a-f]{64}$/.test(clave), m.props.REGISTRO], [true, REGISTRO]);
+  eq("…dice qué hizo y, al final, la clave para copiarla a GitHub", [m.log.slice(0, 2), m.log[m.log.length - 1] === clave, m.log.length], [["✓ CLAVE: la inventé y quedó guardada acá", "✓ REGISTRO: encontré «LatAm › Registro» y la guardé"], true, 4]);
+  eq("…y con eso ya queda andando: contesta «ping» y sube un comprobante", [m.post({ clave, accion: "ping" }), subir(m, { clave }).ok, m.arbol().length], [{ ok: true }, true, 6]);
+  const otra = armar({ propiedades: {} }); otra.preparar();
+  eq("cada instalación inventa su propia clave (no es la misma de siempre)", [otra.props.CLAVE === clave, otra.props.CLAVE.length], [false, 64]);
+  m.log.length = 0; m.preparar();
+  eq("correrlo otra vez no cambia nada: ni la clave ni la carpeta (y vuelve a mostrar la clave)", [m.props.CLAVE === clave, m.props.REGISTRO, m.log[0], m.log[1], m.log[m.log.length - 1] === clave], [true, REGISTRO, "✓ CLAVE: ya estaba guardada", "✓ REGISTRO: ya estaba cargada", true]);
+
+  const corta = armar({ propiedades: { CLAVE: "corta", REGISTRO } }); corta.preparar();
+  eq("una clave demasiado corta se cambia por una buena", [corta.props.CLAVE.length, corta.props.CLAVE === "corta"], [64, false]);
+  const buena = armar({ propiedades: { CLAVE, REGISTRO: "OtraCarpetaCargadaAMano123" } }); buena.preparar();
+  eq("una clave y una carpeta que ya estaban bien cargadas no se pisan", [buena.props.CLAVE, buena.props.REGISTRO], [CLAVE, "OtraCarpetaCargadaAMano123"]);
+  const mal = armar({ propiedades: { REGISTRO: "no es un id" } }); mal.preparar();
+  eq("un REGISTRO que no parece un ID se vuelve a buscar", mal.props.REGISTRO, REGISTRO);
+
+  const minus = armar({ propiedades: {} }); minus.latam.nombre = "latam"; minus.registro.nombre = "REGISTRO"; minus.preparar();
+  eq("«latam» y «REGISTRO» en otras mayúsculas también se encuentran", minus.props.REGISTRO, REGISTRO);
+
+  const noLog = (m2, texto, extra) => [m2.props.REGISTRO === undefined, m2.log.some(l => l.includes(m2.props.CLAVE)), m2.log.pop(), ...(extra || [])];
+  const sinLatam = armar({ propiedades: {} }); sinLatam.raiz.hijas.length = 0; sinLatam.preparar();
+  eq("sin «LatAm» en esta cuenta: lo dice, no guarda ninguna carpeta y no muestra la clave", noLog(sinLatam), [true, false, "✗ REGISTRO: esta cuenta no tiene una carpeta «LatAm» en Mi unidad (¿entraste con la cuenta dueña de «LatAm»?)"]);
+  const suelta = armar({ propiedades: {} }); suelta.raiz.hijas.length = 0; suelta.carpeta("Registro", suelta.raiz); suelta.preparar();
+  eq("una «Registro» suelta en Mi unidad (sin «LatAm») no se toma", [suelta.props.REGISTRO, suelta.log.pop().includes("no tiene una carpeta «LatAm»")], [undefined, true]);
+  const dosLatam = armar({ propiedades: {} }); dosLatam.carpeta("LatAm", dosLatam.raiz); dosLatam.preparar();
+  eq("con dos «LatAm»: no adivina, pide cargarla a mano", [dosLatam.props.REGISTRO, dosLatam.log.pop().includes("hay más de una carpeta «LatAm»")], [undefined, true]);
+  const dosConReg = armar({ propiedades: {} }); dosConReg.carpeta("Registro", dosConReg.carpeta("LatAm", dosConReg.raiz)); dosConReg.preparar();   // las dos «LatAm» con su «Registro»: tampoco elige una
+  eq("con dos «LatAm», cada una con su «Registro»: no elige ninguna", [dosConReg.props.REGISTRO, dosConReg.log.pop().includes("hay más de una carpeta «LatAm»")], [undefined, true]);
+  const sinReg = armar({ propiedades: {} }); sinReg.latam.hijas.length = 0; sinReg.preparar();
+  eq("«LatAm» sin «Registro» adentro: lo dice", [sinReg.props.REGISTRO, sinReg.log.pop()], [undefined, "✗ REGISTRO: «LatAm» no tiene una carpeta «Registro» adentro"]);
+  const dosReg = armar({ propiedades: {} }); dosReg.carpeta("Registro", dosReg.latam); dosReg.preparar();
+  eq("con dos «Registro» en «LatAm»: no adivina", [dosReg.props.REGISTRO, dosReg.log.pop().includes("tiene más de una carpeta «Registro»")], [undefined, true]);
+  const caido = armar({ propiedades: {} }); caido.fallas.raiz = "Servicio no disponible"; caido.preparar();
+  eq("si Drive no deja mirar la raíz: lo dice y no inventa nada", [caido.props.REGISTRO, caido.log.some(l => l.includes("Servicio no disponible"))], [undefined, false]);
+}
+
 /* ---------- De punta a punta: la función de Supabase (copiarPorPuente) hablando con este programita ---------- */
 {
   const PUENTE = { url: "https://script.google.com/macros/s/AKfycbxUnaDireccionInventadaDeApps0123456789/exec", clave: CLAVE };
@@ -264,6 +309,57 @@ const subir = (m, extra = {}) => m.post({ clave: CLAVE, accion: "subir", registr
   viejo.crudo = cuerpo => JSON.stringify(viejo.post(cuerpo));
   const d = await copiarPorPuente(conectar(viejo), PUENTE, entrada());
   eq("punta a punta: la carpeta de la persona que ya está con su nombre entero se reconoce (no se crea «Ana» al lado)", [d.ok, d.creadas, c2.hijas.map(h => h.nombre)], [true, ["mes", "hoja"], ["Ana Pérez"]]);
+}
+
+/* ---------- Con una conexión de verdad: la redirección de Apps Script ---------- */
+{
+  // Apps Script no contesta el POST en la misma dirección: devuelve una redirección (302) a otra, y la respuesta está ahí; esa se
+  // pide con GET (si se le repite el POST, da 405). El doble de arriba lo contesta todo de una, y por eso no podía ver si la
+  // función sigue bien la redirección. Acá hay un servidor de verdad que se porta como Apps Script y el fetch de verdad.
+  const PUENTE = { url: "https://script.google.com/macros/s/AKfycbxUnaDireccionInventadaDeApps0123456789/exec", clave: CLAVE };
+  const m = armar(), guardadas = new Map(), vistas = []; let n = 0, modo = "json";
+  const servidor = http.createServer((req, res) => {
+    const partes = []; req.on("data", d => partes.push(d));
+    req.on("end", () => {
+      const cuerpo = Buffer.concat(partes).toString("utf8"), ruta = req.url.split("?")[0];
+      vistas.push(req.method + " " + ruta.replace(/\/s\/.*\/exec/, "/s/…/exec") + (req.method === "POST" ? " " + req.headers["content-type"] : ""));
+      if(ruta === "/macros/s/AKfycbxUnaDireccionInventadaDeApps0123456789/exec" && req.method === "POST"){
+        const id = "k" + (++n);
+        guardadas.set(id, modo === "html" ? "<!DOCTYPE html><html><body>Iniciar sesión – Cuentas de Google</body></html>" : JSON.stringify(m.post(cuerpo)));
+        res.writeHead(302, { Location: `http://127.0.0.1:${servidor.address().port}/macros/echo?user_content_key=${id}` }); return res.end();
+      }
+      if(ruta === "/macros/echo" && req.method === "GET"){
+        const t = guardadas.get(new URL(req.url, "http://x").searchParams.get("user_content_key"));
+        res.writeHead(t ? 200 : 404, { "Content-Type": modo === "html" ? "text/html; charset=utf-8" : "application/json; charset=utf-8" }); return res.end(t || "no hay");
+      }
+      res.writeHead(req.method === "GET" ? 404 : 405); res.end("no");
+    });
+  });
+  await new Promise(ok => servidor.listen(0, "127.0.0.1", ok));
+  const traer = (url, op) => fetch(url.replace("https://script.google.com", "http://127.0.0.1:" + servidor.address().port), op);
+  try{
+    const plan = planDeDestino({ rutina: false, desde: "2026-11-16", fechaGasto: "2026-11-22", lugar: "Visita a Quito", destinos: ["Visita a Quito", "Visita a Guayaquil"], nombreViaje: null });
+    const entrada = (gasto, bytes) => ({ gastoId: gasto, registroId: REGISTRO, nombres: ["Ana"], destino: plan, archivo: { nombre: "Pasaje.pdf", tipo: "application/pdf", bytes } });
+    const grande = new Uint8Array(3 * 1024 * 1024).map((_, i) => (i * 31 + 7) % 256);
+    const a = await copiarPorPuente(traer, PUENTE, entrada(GASTO, grande));
+    const hoja = m.buscar("2026", "Control de Gastos", "Ana", "11. Noviembre", "Quito y Guayaquil");
+    eq("conexión de verdad: sigue la redirección (un POST a la dirección del puente y un GET a la de la respuesta) y sube un archivo de 3 MB entero",
+      [a.ok, a.ya, hoja && hoja.archivos.length, hoja && Buffer.compare(Buffer.from(hoja.archivos[0].bytes), Buffer.from(grande)) === 0, vistas],
+      [true, false, 1, true, ["POST /macros/s/…/exec text/plain;charset=utf-8", "GET /macros/echo"]]);
+    const b = await copiarPorPuente(traer, PUENTE, entrada(GASTO, grande));
+    eq("conexión de verdad: el mismo gasto otra vez no se repite", [b.ok, b.ya, hoja.archivos.length], [true, true, 1]);
+    const mala = await copiarPorPuente(traer, { ...PUENTE, clave: "UnaClaveQueNoEsLaDelProgramita00" }, entrada(OTRO_GASTO, grande));
+    eq("conexión de verdad: con otra clave, «permiso» y no se reintenta solo", [mala.ok, mala.motivo, mala.reintentar, hoja.archivos.length], [false, "permiso", false, 1]);
+    // Publicado mal («Quién tiene acceso» distinto de «Cualquier persona»), Google contesta la página para iniciar sesión, no un JSON.
+    modo = "html";
+    const html = await copiarPorPuente(traer, PUENTE, entrada(OTRO_GASTO, grande));
+    eq("conexión de verdad: si Google contesta una página para iniciar sesión en vez de un JSON: queda para reintentar, no se rompe ni se guarda nada", [html, hoja.archivos.length], [{ ok: false, motivo: "google", reintentar: true }, 1]);
+    modo = "json";
+    const sinRuta = await copiarPorPuente((url, op) => traer(url.replace("/exec", "/otra"), op), PUENTE, entrada(OTRO_GASTO, grande));
+    eq("conexión de verdad: una dirección que no existe (404): queda para reintentar", [sinRuta, hoja.archivos.length], [{ ok: false, motivo: "google", reintentar: true }, 1]);
+  } finally {
+    servidor.closeAllConnections(); await new Promise(ok => servidor.close(ok));
+  }
 }
 
 console.log(`${pass} pasaron, ${fail} fallaron`);

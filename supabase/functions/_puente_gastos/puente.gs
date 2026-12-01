@@ -16,7 +16,8 @@
    - Una sola copia a la vez (así no se crean carpetas repetidas).
    - Contesta con una palabra cuando algo sale mal; nunca con lo que dijo Google.
 
-   Propiedades del script (Configuración del proyecto › Propiedades del script):
+   Propiedades del script (Configuración del proyecto › Propiedades del script). Las carga sola la función `preparar`
+   (Ejecutar › preparar, una vez); a mano, serían:
      CLAVE     una clave larga inventada (30 letras y números o más); la misma que se carga en GitHub como GASTOS_PUENTE_CLAVE
      REGISTRO  el ID de la carpeta «Registro» (lo que va después de /folders/ en su link)
    ====================================================================== */
@@ -171,7 +172,58 @@ function doGet() {
   return salida({ ok: false, motivo: "pedido" });
 }
 
-// Para correr a mano desde el editor (Ejecutar › revisar) antes de publicar: dice si está todo bien puesto.
+// Las carpetas que se llaman así (sin fijarse en mayúsculas ni tildes) adentro de otra.
+function carpetasLlamadas(padre, nombre) {
+  const buscado = normalizar(nombre);
+  const halladas = [];
+  const it = padre.getFolders();
+  while (it.hasNext()) {
+    const c = it.next();
+    if (normalizar(c.getName()) === buscado) halladas.push(c);
+  }
+  return halladas;
+}
+
+// Para correr UNA vez a mano desde el editor (Ejecutar › preparar), con la cuenta dueña de «LatAm»: inventa la clave y encuentra sola
+// la carpeta «Registro» (Mi unidad › LatAm › Registro). Lo que ya estaba cargado no se pisa (salvo una clave demasiado corta).
+// Al final muestra la clave, para copiarla a GitHub (GASTOS_PUENTE_CLAVE): solo la ve quien puede editar este script.
+function preparar() {
+  const props = PropertiesService.getScriptProperties();
+  let clave = props.getProperty("CLAVE") || "";
+  if (clave.length < 30) {
+    clave = Utilities.getUuid().replace(/-/g, "") + Utilities.getUuid().replace(/-/g, "");
+    props.setProperty("CLAVE", clave);
+    Logger.log("✓ CLAVE: la inventé y quedó guardada acá");
+  } else {
+    Logger.log("✓ CLAVE: ya estaba guardada");
+  }
+
+  if (ID_DRIVE.test(props.getProperty("REGISTRO") || "")) {
+    Logger.log("✓ REGISTRO: ya estaba cargada");
+  } else {
+    let latam = [];
+    let registro = [];
+    try {
+      latam = carpetasLlamadas(DriveApp.getRootFolder(), "LatAm");
+      if (latam.length === 1) registro = carpetasLlamadas(latam[0], "Registro");
+    } catch (err) { /* se dice abajo */ }
+    if (latam.length === 1 && registro.length === 1) {
+      props.setProperty("REGISTRO", registro[0].getId());
+      Logger.log("✓ REGISTRO: encontré «LatAm › Registro» y la guardé");
+    } else {
+      if (!latam.length) Logger.log("✗ REGISTRO: esta cuenta no tiene una carpeta «LatAm» en Mi unidad (¿entraste con la cuenta dueña de «LatAm»?)");
+      else if (latam.length > 1) Logger.log("✗ REGISTRO: hay más de una carpeta «LatAm» en Mi unidad; hay que cargar REGISTRO a mano (Configuración del proyecto › Propiedades del script)");
+      else if (!registro.length) Logger.log("✗ REGISTRO: «LatAm» no tiene una carpeta «Registro» adentro");
+      else Logger.log("✗ REGISTRO: «LatAm» tiene más de una carpeta «Registro»; hay que cargar REGISTRO a mano (Configuración del proyecto › Propiedades del script)");
+      return;
+    }
+  }
+
+  Logger.log("Esta es la clave. Copiala y cargala en GitHub como GASTOS_PUENTE_CLAVE (no se la pases a nadie por chat):");
+  Logger.log(clave);
+}
+
+// Para correr a mano desde el editor (Ejecutar › revisar), también después de publicar: dice si está todo bien puesto. No muestra la clave.
 function revisar() {
   const props = PropertiesService.getScriptProperties();
   const clave = props.getProperty("CLAVE") || "";

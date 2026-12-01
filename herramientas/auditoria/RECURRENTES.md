@@ -842,7 +842,7 @@ faltaba cumplirla en `masa`.
 detectadas, y la primera copia real falló: una cuenta de servicio no puede subir archivos a una carpeta común de «Mi unidad» (no tiene espacio propio), y el Drive de mentira dejaba subir a cualquiera. *Por qué:* el
 doble se armó con lo que la documentación del servicio permite, no con lo que **rechaza**, y la primera prueba real se dejó para el final. *Regla:* (1) antes de construir sobre un servicio de afuera, **un archivo de verdad
 de punta a punta con la cuenta y la carpeta de verdad** (acá: un archivo subido por la cuenta de servicio a «Registro»), aunque sea a mano; (2) el doble rechaza lo que el servicio real rechaza (cuotas, permisos de la cuenta que
-llama, dueño del archivo), y una prueba arma ese caso; (3) lo que depende de *quién es dueño de qué* (una cuenta de servicio, una carpeta compartida, un correo) se mira con la captura del panel de verdad, no se supone.
+llama, dueño del archivo), y una prueba arma ese caso; y lo que depende de **cómo habla** el servicio (una redirección, una página de inicio de sesión en vez de un JSON) se prueba contra un servidor de verdad que se porta igual (`puente_gastos.mjs`), no contra una función que contesta todo de una; (3) lo que depende de *quién es dueño de qué* (una cuenta de servicio, una carpeta compartida, un correo) se mira con la captura del panel de verdad, no se supone.
 Y dos copias a la vez de lo mismo (dos pestañas, dos aparatos) se prueban con un cerrojo de por medio, no «una detrás de otra»: el 30/11 crearon dos carpetas iguales.
 
 
