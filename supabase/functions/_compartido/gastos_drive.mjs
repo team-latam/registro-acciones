@@ -17,6 +17,10 @@
      (`appProperties.toldot_gasto`): si la copia se repite (un reintento después de que la base no alcanzó a anotarla),
      no se sube dos veces.
 
+   Dos maneras de guardar el archivo: con la cuenta de servicio (`copiarComprobante`, sirve en una Unidad compartida) o, desde el 30/11/2026, por el
+   «puente» (`copiarPorPuente`): un Google Apps Script de la cuenta dueña de «Registro» que crea las carpetas y sube el archivo como esa cuenta. Hace falta
+   porque una cuenta de servicio no puede subir archivos a una carpeta común de «Mi unidad» (la primera copia real creó las carpetas y falló al subir).
+
    Es JavaScript sin nada de Node ni de Deno (como google.mjs y brujula.mjs): se prueba con un
    Drive de mentira en supabase/functions/_pruebas/gastos_drive.mjs.
    ====================================================================== */
@@ -239,6 +243,48 @@ export async function copiarComprobante(traer, token, ent){
   }catch(e){
     if(e instanceof Falla) return { ok: false, ...motivoDe(e.r) };
     // Un corte de red u otra cosa inesperada: se vuelve a intentar solo. No se devuelve el texto (puede traer nombres).
+    return { ok: false, motivo: "google", reintentar: true };
+  }
+}
+
+/* ---------- El puente (Google Apps Script de la cuenta dueña de «Registro») ---------- */
+// La dirección de una aplicación web de Apps Script y nada más (un secreto mal copiado no puede mandar los comprobantes a cualquier lado).
+export const PUENTE_URL = /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{20,200}\/exec$/;
+// Lo configurado, o null si falta o no parece lo que es.
+export function leerPuente(url, clave){
+  const u = String(url ?? "").trim(), c = String(clave ?? "").trim();
+  return PUENTE_URL.test(u) && c.length >= 20 && c.length <= 200 ? { url: u, clave: c } : null;
+}
+function aBase64(bytes){
+  let t = "";
+  for(let i = 0; i < bytes.length; i += 0x8000) t += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(t);
+}
+// Lo que contesta el puente cuando algo sale mal (una palabra) → lo que anota la base: [motivo, ¿se reintenta solo?].
+const DEL_PUENTE = { clave: ["permiso", false], carpeta: ["carpeta", false], permiso: ["permiso", false], pedido: ["rechazado", false],
+  "muy-grande": ["muy-grande", false], ocupado: ["google", true], limite: ["limite", true], google: ["google", true] };
+const NIVELES = ["año", "control", "persona", "mes", "hoja"];
+// Lo mismo que copiarComprobante (mismas entradas y mismas respuestas), pero el archivo y las carpetas los hace el puente.
+export async function copiarPorPuente(traer, puente, ent){
+  try{
+    if(!idValido(ent.registroId)) return { ok: false, motivo: "sin-registro", reintentar: false };
+    if(!ent.destino) return { ok: false, motivo: "sin-fecha", reintentar: false };
+    const persona = Array.isArray(ent.nombres) ? ent.nombres.filter(n => normalizar(n)) : [];
+    if(!persona.length) return { ok: false, motivo: "sin-nombre", reintentar: false };
+    if(!ent.archivo || !(ent.archivo.bytes instanceof Uint8Array) || !ent.archivo.bytes.length) return { ok: false, motivo: "sin-archivo", reintentar: false };
+    if(ent.archivo.bytes.length > MAX_BYTES) return { ok: false, motivo: "muy-grande", reintentar: false };
+    const ruta = [[String(ent.destino.anio)], [CONTROL], persona, [ent.destino.carpetaMes], [ent.destino.carpetaHoja]];
+    const cuerpo = JSON.stringify({ clave: puente.clave, accion: "subir", registro: ent.registroId, ruta, nombre: ent.archivo.nombre, tipo: ent.archivo.tipo || "", gasto: ent.gastoId, datos: aBase64(ent.archivo.bytes) });
+    // Apps Script contesta con una redirección: se sigue sola. «text/plain» porque es lo que acepta sin pedir permiso de origen.
+    const r = await traer(puente.url, { method: "POST", redirect: "follow", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: cuerpo, signal: AbortSignal.timeout(100_000) });
+    const c = await r.json().catch(() => null);
+    if(!r.ok || !c || typeof c !== "object") return { ok: false, motivo: "google", reintentar: true };
+    if(c.ok !== true){ const [motivo, reintentar] = DEL_PUENTE[c.motivo] || ["google", true]; return { ok: false, motivo, reintentar }; }
+    if(!idValido(c.id)) return { ok: false, motivo: "google", reintentar: true };
+    const creadas = (Array.isArray(c.creadas) ? c.creadas : []).map(i => NIVELES[i]).filter(Boolean);
+    return { ok: true, id: c.id, ya: !!c.ya, creadas };
+  }catch(e){
+    // Un corte de red, o que Apps Script tardó de más: se vuelve a intentar solo. No se devuelve el texto (puede traer nombres).
     return { ok: false, motivo: "google", reintentar: true };
   }
 }

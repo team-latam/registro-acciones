@@ -188,7 +188,7 @@ for(const [caso, texto] of [["link", "Ese no es el link de una carpeta de Drive.
   const { p, llamadas } = await mundo(b, { datos: base({ ajustes: { registro: REG, activo: true }, estados }), conError: ["gd1", "gd2"], resp: { copiar: { cuerpo: { estado: "copiado", ya: false, creadas: [] } } } });
   await abrirAdmin(p);
   eq("«Sin copiar» cuenta los dos y dice cada motivo con cuántos son (no uno solo para todos)", await p.evaluate(() => { const f = [...document.querySelectorAll("#viewRoot .setting-row")].find(r => /sin copiar/.test(r.textContent)); return f ? [f.querySelector(".setting-label").textContent.trim(), f.querySelector(".setting-sub").innerText.split("\n").map(x => x.trim()).filter(Boolean)] : null; }),
-    ["2 sin copiar", ["Falta el permiso: la cuenta de Gastos tiene que ser Editor de «Registro». (1)", "El archivo pesa más de 25 MB. (1)"]]);
+    ["2 sin copiar", ["Falta un permiso: revisá que la cuenta de Gastos sea Editor de «Registro» y que el puente de Google esté bien cargado. (1)", "El archivo pesa más de 25 MB. (1)"]]);
   eq("…con su botón «Reintentar»", await textoDe(p, '[data-action="gd-reintentar-errores"]'), ["Reintentar"]);
   await p.click('[data-action="gd-reintentar-errores"]');
   eq("«Reintentar» les pide a la base los que están en error (no lo nuevo) y los copia, uno por uno", await hasta(p, () => true) && await p.waitForTimeout(600) === undefined && [await rpcs(p, "gastos_drive_con_error"), await rpcs(p, "gastos_drive_por_copiar"), llamadas.filter(c => c.accion === "copiar")],
@@ -218,7 +218,7 @@ for(const [caso, texto] of [["link", "Ese no es el link de una carpeta de Drive.
   const { p, llamadas } = await mundo(b, { datos: base({ ajustes: { registro: REG, activo: true }, estados }), porCopiar: ["gd2"], resp: { copiar: { cuerpo: { estado: "copiado", ya: false, creadas: [] } } } });
   await abrirAdmin(p);
   eq("cuenta lo copiado, lo pendiente y lo que no salió", await p.evaluate(() => [...document.querySelectorAll("#viewRoot .setting-label")].map(e => e.textContent.trim()).filter(x => /copiad|pendiente|sin copiar/.test(x))), ["2 copiados", "1 pendiente", "1 sin copiar"]);
-  eq("lo que no salió explica qué revisar (su motivo, en palabras)", (await textoDe(p, "#viewRoot .setting-sub")).some(x => x === "Falta el permiso: la cuenta de Gastos tiene que ser Editor de «Registro»."), true);
+  eq("lo que no salió explica qué revisar (su motivo, en palabras)", (await textoDe(p, "#viewRoot .setting-sub")).some(x => x === "Falta un permiso: revisá que la cuenta de Gastos sea Editor de «Registro» y que el puente de Google esté bien cargado."), true);
   await p.click('[data-action="gd-reintentar"]');
   await hasta(p, () => true); await p.waitForTimeout(500);
   eq("«Reintentar ahora» le pide a la base lo nuevo que falta (sin «lo anterior») y copia cada uno", [await rpcs(p, "gastos_drive_por_copiar"), llamadas.filter(c => c.accion === "copiar")], [[{ p_limite: 50, p_anteriores: false }], [{ accion: "copiar", gasto: "gd2" }]]);
@@ -248,7 +248,7 @@ for(const [caso, texto] of [["link", "Ese no es el link de una carpeta de Drive.
   await p.waitForSelector(".gx-fila"); await p.waitForTimeout(500);
   const marcas = await p.evaluate(() => [...document.querySelectorAll(".gx-fila")].map(f => [f.querySelector(".gx-f-txt b").textContent.trim(), (f.querySelector("[data-drive]") || { textContent: "" }).textContent.trim()]).sort());
   eq("la marca «Sin copiar» trae su motivo en palabras al pasar el mouse (y la de copiado no trae ninguno)", await p.$$eval('.gx-chip[data-drive]', l => l.map(e => [e.dataset.drive, e.title]).sort()),
-    [["copiado", ""], ["error", "Falta el permiso: la cuenta de Gastos tiene que ser Editor de «Registro»."], ["pendiente", "Google falló o tardó: se reintenta solo."]]);
+    [["copiado", ""], ["error", "Falta un permiso: revisá que la cuenta de Gastos sea Editor de «Registro» y que el puente de Google esté bien cargado."], ["pendiente", "Google falló o tardó: se reintenta solo."]]);
   eq("cada fila dice cómo va su copia: copiado, pendiente, sin copiar, y nada si no hay estado", marcas, [["Taxi gd1", "☁ Copiado a Drive"], ["Taxi gd2", "☁ Pendiente"], ["Sin concepto", ""], ["Taxi gd4", "☁ Sin copiar"]].sort());
   eq("las marcas tienen el color de lo suyo (verde, aviso, rojo)", await p.evaluate(() => [...document.querySelectorAll("[data-drive]")].map(c => [c.dataset.drive, c.className]).sort()),
     [["copiado", "gx-chip gx-bien"], ["error", "gx-chip gx-mal"], ["pendiente", "gx-chip gx-aviso"]]);

@@ -12,7 +12,9 @@
    Quién puede: no lo decide esta función: se lo pregunta a la base CON LA SESIÓN de quien llama. `gastos_drive_destino` contesta
    null si el gasto no es de quien llama (ni de un gestor), y `puede_gestionar_gastos_drive` dice si es admin. La función lee el
    comprobante del bucket con esa misma sesión (la política del bucket decide) y lo sube a Drive con la cuenta de servicio de
-   Gastos, que solo ve lo que se le compartió. A dónde va sale de la base (la carpeta «Registro» que cargó un admin, y los
+   Gastos, que solo ve lo que se le compartió (o, si está cargado el puente —GASTOS_PUENTE_URL y GASTOS_PUENTE_CLAVE—, se lo manda a un Google Apps Script
+   de la cuenta dueña de «Registro», que crea las carpetas y sube el archivo: una cuenta de servicio no puede subir archivos a una carpeta común de «Mi unidad»,
+   30/11/2026; supabase/functions/_puente_gastos/). A dónde va sale de la base (la carpeta «Registro» que cargó un admin, y los
    nombres de quien cargó el gasto), nunca de lo que mande el navegador: el navegador solo dice QUÉ gasto. «Copiar» pide a
    Google el permiso de escribir; lo demás, solo el de leer.
 
@@ -22,7 +24,7 @@
 import { encabezados } from "./web.mjs";
 import { leerCuenta, permisoDeGoogle } from "./google.mjs";
 import { idDeLink } from "./brujula.mjs";
-import { ALCANCE_DRIVE, planDeDestino, nombreDelArchivo, comprobarCarpeta, copiarComprobante, recorrerRuta } from "./gastos_drive.mjs";
+import { ALCANCE_DRIVE, planDeDestino, nombreDelArchivo, comprobarCarpeta, copiarComprobante, copiarPorPuente, leerPuente, recorrerRuta } from "./gastos_drive.mjs";
 
 export const ALCANCE_LECTURA = "https://www.googleapis.com/auth/drive.readonly";
 const GASTO_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -121,9 +123,15 @@ export async function atender(req, { env, fetch: traer = fetch, ahora = Date.now
       return await fallo("archivo", true);
     }
 
-    let token;
-    try{ token = await permiso(ALCANCE_DRIVE); }catch(e){ console.error(e.message); return await fallo("google", true); }
-    const r = await copiarComprobante(traer, token, { ...ent, gastoId: gasto, archivo: { nombre, tipo: d.gasto.archivo_tipo, bytes } });
+    const entrada = { ...ent, gastoId: gasto, archivo: { nombre, tipo: d.gasto.archivo_tipo, bytes } };
+    let r;
+    const puente = leerPuente(env("GASTOS_PUENTE_URL"), env("GASTOS_PUENTE_CLAVE"));
+    if(puente) r = await copiarPorPuente(traer, puente, entrada);   // sin pedirle a Google el permiso de escribir: el que escribe es el puente
+    else{
+      let token;
+      try{ token = await permiso(ALCANCE_DRIVE); }catch(e){ console.error(e.message); return await fallo("google", true); }
+      r = await copiarComprobante(traer, token, entrada);
+    }
     if(!r.ok) return await fallo(r.motivo, r.reintentar);
     await marcar("copiado", r.id);
     return responder({ estado: "copiado", ya: r.ya, creadas: r.creadas });

@@ -151,6 +151,14 @@ las de los meses se llaman «01. Enero» … «12. Diciembre», y en la carpeta 
 - **Copia automática:** cada vez que cambian los gastos, si hay uno con comprobante ya confirmado que todavía no se miró, la app le pregunta a la base qué falta copiar y lo copia de a uno
   (una sola vez por gasto en cada sesión; con la copia apagada la base no dice nada y no se llama a la función). Lo pendiente de una vez anterior se reintenta al abrir Gastos. Nunca
   hay un cartel: lo que no sale queda anotado y se ve en la marca.
+- **La primera copia real (30/11/2026) y el puente.** Con la copia prendida y un comprobante de verdad, la función creó dos carpetas del viaje vacías y el gasto quedó «pendiente»: **una cuenta de servicio no
+  puede subir archivos a una carpeta común de «Mi unidad»** (Google: «Service Accounts do not have storage quota»; pide una Unidad compartida, que una cuenta de Gmail común no tiene), y «Registro» está en la cuenta de
+  Gmail del equipo, dentro de «LatAm». Crear carpetas sí se puede (no ocupan espacio), subir un archivo no. Las pruebas no lo vieron porque el Drive de mentira aceptaba cualquier subida. Dos carpetas repetidas
+  porque dos copias arrancaron a la vez y las dos crearon la del viaje (el programa las reconcilia, pero la sobrante queda). **Decidido por el usuario el 30/11 (opción A): un «puente»** (`supabase/functions/_puente_gastos/`),
+  un Google Apps Script de la cuenta dueña de «Registro» que crea las carpetas y sube el archivo como esa cuenta; la función de Supabase se lo manda con una clave (`GASTOS_PUENTE_URL` y `GASTOS_PUENTE_CLAVE`, dos
+  secretos de GitHub) y, sin ellos, intenta como antes. Rechazadas: OAuth de esa cuenta (acceso a todo su Drive y permisos que hay que renovar o publicar) y mover «Registro» a una Unidad compartida (obliga a sacar
+  «LatAm» de la cuenta de Gmail). El puente toma un cerrojo (una copia a la vez: no se repiten carpetas), no sube dos veces un mismo gasto, solo escribe adentro de su «Registro» y contesta una palabra cuando falla.
+  Pruebas: `supabase/functions/_pruebas/puente_gastos.mjs` (79; el programita tal cual, en un Drive de mentira) y el bloque «El puente» de `gastos_drive_funcion.mjs` (148 en total). Cómo instalarlo: `_puente_gastos/LEEME.md`.
 - **«Reintentar» lo que quedó «sin copiar»** (30/11/2026, auditoría K1/D30, opción A; hecho en la rama, sin subir a `main` hasta el OK del usuario con capturas): un comprobante que falla por algo que alguien tiene que
   arreglar (la cuenta de Gastos sin permiso de Editor en «Registro», la carpeta, un archivo de más de 25 MB…) queda en «error» y la app **no** lo vuelve a pedir sola (`gastos_drive_por_copiar` no lo incluye: no insiste con un
   error en cada apertura de Gastos). Antes no había ningún camino para volver a intentarlo. Ahora la fila «N sin copiar» de «Cómo va» dice **cada motivo en palabras** (agrupados, con la cuenta si hay más de uno) y trae el botón

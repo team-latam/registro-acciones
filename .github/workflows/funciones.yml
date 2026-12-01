@@ -14,7 +14,7 @@
 # Necesita dos secretos de GitHub:
 #   SUPABASE_ACCESS_TOKEN       para publicar en el proyecto
 #   GOOGLE_CUENTA_DE_SERVICIO   el JSON de la llave de la cuenta de servicio
-# Y cuatro opcionales:
+# Y seis opcionales:
 #   RESEND_API_KEY              para mandar los correos de `avisar`; sin él,
 #                               la función contesta «sin-configurar» y la
 #                               pantalla de espera no promete ningún aviso.
@@ -25,6 +25,10 @@
 #                               ella, usa la que Supabase le da sola.
 #   GOOGLE_CUENTA_GASTOS        el JSON de la llave de la cuenta de servicio de Gastos (la copia de los comprobantes a Drive;
 #                               sin ella la función «gastos-drive» contesta «sin-configurar»)
+#   GASTOS_PUENTE_URL           la dirección (…/exec) del «puente» de Gastos, un Google Apps Script de la cuenta dueña de «Registro» que
+#   GASTOS_PUENTE_CLAVE         guarda los comprobantes en Drive (supabase/functions/_puente_gastos/LEEME.md), y su clave. Van las dos juntas.
+#                               Hacen falta porque una cuenta de servicio no puede subir archivos a una carpeta común de «Mi unidad».
+#                               Sin ellas, la copia intenta con la cuenta de servicio (sirve solo en una Unidad compartida).
 #   GOOGLE_CUENTA_BRUJULA       el JSON de la llave de la cuenta de servicio de Brújula
 #                               (docs/brujula/README.md): la función `brujula` lee
 #                               Drive y las planillas con ella; sin ella contesta
@@ -68,6 +72,7 @@ jobs:
           node supabase/functions/_pruebas/brujula.mjs
           node supabase/functions/_pruebas/gastos_drive.mjs
           node supabase/functions/_pruebas/gastos_drive_funcion.mjs
+          node supabase/functions/_pruebas/puente_gastos.mjs
 
   publicar:
     name: Publicar en Supabase
@@ -157,6 +162,35 @@ jobs:
             try { const c = leerCuenta(process.env.GASTOS); console.log("✓ La llave de Gastos es de la cuenta " + c.correo); }
             catch (e) { console.log("✗ " + e.message); process.exit(1); }'
 
+      - name: Revisar el puente de Gastos (si está)
+        if: steps.revisar.outputs.hay == 'si'
+        env:
+          PUENTE_URL: ${{ secrets.GASTOS_PUENTE_URL }}
+          PUENTE_CLAVE: ${{ secrets.GASTOS_PUENTE_CLAVE }}
+        # Sin el puente no pasa nada: la copia intenta con la cuenta de servicio. Con el puente: que las dos cosas estén y tengan la forma
+        # que tienen (sin imprimir ninguna), y una pregunta de prueba («ping»): ¿contesta, es la clave y ve «Registro»? La pregunta solo
+        # informa: si Google tarda o se cae no frena la publicación de las funciones.
+        run: |
+          set -o pipefail   # sin esto, el paso toma el resultado de `tee` (siempre bien) y una configuración mal puesta no lo frena
+          if [ -z "$PUENTE_URL" ] && [ -z "$PUENTE_CLAVE" ]; then
+            echo "· Sin el puente de Gastos: la copia a Drive intenta con la cuenta de servicio (no puede subir archivos a «Mi unidad»)" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          node --input-type=module -e '
+            import { leerPuente } from "./supabase/functions/_compartido/gastos_drive.mjs";
+            const p = leerPuente(process.env.PUENTE_URL, process.env.PUENTE_CLAVE);
+            if(!p){ console.log("✗ Del puente de Gastos falta GASTOS_PUENTE_URL o GASTOS_PUENTE_CLAVE, o no tienen la forma de lo que son (la dirección termina en /exec; la clave tiene 20 letras o más)"); process.exit(1); }
+            console.log("✓ El puente de Gastos está cargado");
+            let dicho = "· El puente no contestó a la pregunta de prueba (se vuelve a mirar en la próxima publicación)";
+            try{
+              const r = await fetch(p.url, { method: "POST", redirect: "follow", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ clave: p.clave, accion: "ping" }), signal: AbortSignal.timeout(30000) });
+              const c = await r.json().catch(() => null);
+              if(c && c.ok === true) dicho = "✓ El puente contesta, reconoce la clave y ve «Registro»";
+              else if(c && c.motivo === "clave") dicho = "✗ El puente contesta pero no reconoce la clave: la de GitHub no es la de las propiedades del script";
+              else if(c && c.motivo === "carpeta") dicho = "✗ El puente contesta pero no ve «Registro»: falta la propiedad REGISTRO o es de otra carpeta";
+            }catch(e){ /* sin respuesta */ }
+            console.log(dicho);' | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: Publicar la función y sus secretos
         if: steps.revisar.outputs.hay == 'si'
         env:
@@ -166,6 +200,8 @@ jobs:
           LLAVE: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           BRUJULA: ${{ secrets.GOOGLE_CUENTA_BRUJULA }}
           GASTOS: ${{ secrets.GOOGLE_CUENTA_GASTOS }}
+          PUENTE_URL: ${{ secrets.GASTOS_PUENTE_URL }}
+          PUENTE_CLAVE: ${{ secrets.GASTOS_PUENTE_CLAVE }}
         run: |
           set -euo pipefail
           # Qué proyecto y qué calendario salen de index.html, como en el
@@ -202,6 +238,12 @@ jobs:
             echo "::add-mask::$COMPACTO_G"
             npx --yes supabase@2.120.0 secrets set --project-ref "$PROYECTO" "GOOGLE_CUENTA_GASTOS=$COMPACTO_G" > /dev/null
             echo "✓ Llave de Gastos cargada"
+          fi
+          if [ -n "$PUENTE_URL" ] && [ -n "$PUENTE_CLAVE" ]; then
+            echo "::add-mask::$PUENTE_URL"
+            echo "::add-mask::$PUENTE_CLAVE"
+            npx --yes supabase@2.120.0 secrets set --project-ref "$PROYECTO" "GASTOS_PUENTE_URL=$PUENTE_URL" "GASTOS_PUENTE_CLAVE=$PUENTE_CLAVE" > /dev/null
+            echo "✓ El puente de Gastos cargado"
           fi
           echo "✓ Secretos de las funciones cargados"
           for f in calendario avisar brujula gastos-drive; do

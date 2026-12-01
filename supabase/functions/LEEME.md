@@ -317,6 +317,11 @@ la de la función en `_compartido/gastos_drive_funcion.mjs` (`gastos-drive/index
 - **La cuenta de servicio de Gastos** (`registro-gastos`, secreto `GOOGLE_CUENTA_GASTOS`) es solo de Gastos: separada de la del Calendar y de la de Brújula. Solo ve lo que se le
   compartió: **«Registro» entero, como Editor** (decisión del usuario, 28/11/2026: así Toldot crea solo todo lo que falte). Ojo: en la carpeta de cada persona hay planillas (una lleva
   el sueldo) que la cuenta también podría abrir; Toldot nunca las abre. Se le puede sacar el acceso a «Registro» cuando se quiera.
+- **El puente** (30/11/2026): la cuenta de servicio no puede *subir archivos* a una carpeta común de «Mi unidad» (Google: «Service Accounts do not have storage quota»; la primera copia
+  real creó las carpetas y no pudo subir el archivo), y «Registro» está en la cuenta de Gmail del equipo (sin Unidades compartidas). Con los secretos `GASTOS_PUENTE_URL` y `GASTOS_PUENTE_CLAVE`, `copiar`
+  le manda el comprobante a un Google Apps Script de la cuenta dueña de «Registro» (`_puente_gastos/puente.gs`, cómo instalarlo en `_puente_gastos/LEEME.md`), que crea las carpetas y sube el archivo
+  como esa cuenta; sin ellos, intenta con la cuenta de servicio (sirve solo en una Unidad compartida). La cuenta de servicio sigue haciendo lo de solo leer (`previsualizar`, `comprobar-registro`).
+  El puente toma un cerrojo: una copia a la vez, así dos copias del mismo viaje no crean dos carpetas.
 - Sin el secreto `GOOGLE_CUENTA_GASTOS` la función se publica igual y contesta «sin-configurar». La publica el mismo workflow «Funciones de Supabase»
   (`.github/workflows/funciones.yml`), que revisa la llave («✓ La llave de Gastos es de la cuenta …») y que la función contesta y pide sesión.
 - **Lo que no salió se explica con una palabra** (`carpeta`, `permiso`, `limite`, `google`, `rechazado`, `sin-registro`, `sin-nombre`, `sin-fecha`, `sin-archivo`, `muy-grande`, `archivo`),

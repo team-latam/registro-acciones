@@ -85,6 +85,10 @@ sigue apagado («por ahora no»). Detalle en `docs/brujula/README.md`.
 real). El módulo está abierto al equipo desde el 19/11, y en `main` hay también, desde la noche del 28/11, **la copia de los comprobantes a Drive (etapa 2)** y **los viajes con varios destinos**. La auditoría del 30/11 (K7)
 anotó que no hay anotado el OK del usuario para subirlas y, preguntado, dijo que no lo recuerda; el documento del módulo ya dice que están en `main`.
 
+**El puente (30/11/2026).** La primera copia real mostró que la cuenta de servicio de Gastos no puede subir archivos a «Registro» (está en «Mi unidad» de una cuenta de Gmail). Se armó un «puente» (un Google Apps Script
+en esa cuenta, `supabase/functions/_puente_gastos/`): hasta que el usuario lo instale (`LEEME.md` de esa carpeta: pegar el script, dos propiedades, publicarlo, dos secretos en GitHub y correr «Funciones de Supabase»),
+la copia a Drive no puede subir archivos. Los comprobantes siguen guardados en Toldot, nada se pierde.
+
 **Lo que tiene que hacer el usuario para que Drive empiece a copiar:** (1) pegar el link de la carpeta «Registro» en Administración › Gastos › Copia a Drive y tocar «Comprobar»; (2) mirar «Así se copiaría» con
 gastos de verdad; (3) prender el interruptor (viene apagado; con él apagado no se copia nada). La llave de la cuenta de Gastos (`GOOGLE_CUENTA_GASTOS`) ya se cargó el 28/11. **Conviene hacerlo recién cuando K1 esté
 en `main`**: el botón «Reintentar» para los comprobantes que quedan en «Sin copiar» (decisión D30 de `docs/AUDITORIA.md`) está hecho y probado en la rama, y espera el OK del usuario con capturas.

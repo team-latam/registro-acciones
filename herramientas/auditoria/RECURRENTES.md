@@ -837,3 +837,11 @@ tanda (`RETORNO` en `pantallas.mjs`).
 **Una herramienta con cero hallazgos y sin un dato** (`masa`, 30/11: «0 hallazgos» en 25 segundos, sin nada que diga qué midió; era verdad, pero no se podía saber). Se verificó rompiendo a propósito la columna del costado
 (`INDEX=` con una copia rota: dio los 2 hallazgos) y ahora `masa` deja un dato con cuántas veces abrió la app (29) y un «importante» si fueron cero. *Regla:* ya estaba («Una herramienta que da “0 hallazgos” sin decir qué midió»);
 faltaba cumplirla en `masa`.
+
+**Un servicio de afuera probado solo con un doble que acepta todo** (30/11/2026; docs/AUDITORIA.md, K13). La copia de los comprobantes a Drive estuvo «hecha y probada» con 300 comprobaciones y 97–99 % de roturas
+detectadas, y la primera copia real falló: una cuenta de servicio no puede subir archivos a una carpeta común de «Mi unidad» (no tiene espacio propio), y el Drive de mentira dejaba subir a cualquiera. *Por qué:* el
+doble se armó con lo que la documentación del servicio permite, no con lo que **rechaza**, y la primera prueba real se dejó para el final. *Regla:* (1) antes de construir sobre un servicio de afuera, **un archivo de verdad
+de punta a punta con la cuenta y la carpeta de verdad** (acá: un archivo subido por la cuenta de servicio a «Registro»), aunque sea a mano; (2) el doble rechaza lo que el servicio real rechaza (cuotas, permisos de la cuenta que
+llama, dueño del archivo), y una prueba arma ese caso; (3) lo que depende de *quién es dueño de qué* (una cuenta de servicio, una carpeta compartida, un correo) se mira con la captura del panel de verdad, no se supone.
+Y dos copias a la vez de lo mismo (dos pestañas, dos aparatos) se prueban con un cerrojo de por medio, no «una detrás de otra»: el 30/11 crearon dos carpetas iguales.
+

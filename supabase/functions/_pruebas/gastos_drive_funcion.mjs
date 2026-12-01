@@ -41,7 +41,7 @@ function mundo(o = {}){
   const { admin = true, almacen = {} } = o;
   const d = o.drive || anioArmado();
   const dest = "destino" in o ? o.destino : destino();
-  const reg = { base: [], marcas: [], tokens: [], scopes: [], almacen: [], google: 0 };
+  const reg = { base: [], marcas: [], tokens: [], scopes: [], almacen: [], google: 0, puente: [] };
   const json = (v, estado = 200) => new Response(JSON.stringify(v), { status: estado });
   const traer = async (url, op = {}) => {
     const u = String(url);
@@ -71,6 +71,13 @@ function mundo(o = {}){
       reg.google++;
       if(op.headers?.Authorization !== "Bearer permiso-" + reg.tokens.length) return json({}, 401);
       return d.fetch(u, op);
+    }
+    if(u.startsWith("https://script.google.com/macros/s/")){
+      // El puente (Google Apps Script de la cuenta dueña de «Registro»): lo que le llega, y lo que contesta la prueba.
+      reg.puente.push({ u, metodo: op.method, redirect: op.redirect, tipo: op.headers?.["Content-Type"], conSenal: !!op.signal, cuerpo: JSON.parse(op.body) });
+      if(o.puenteCae) throw new Error("se cortó la red hacia el puente de Ana Pérez <ana@example.org>");
+      const r = typeof o.puente === "function" ? o.puente(JSON.parse(op.body), reg.puente.length) : o.puente;
+      return r instanceof Response ? r : json(r ?? { ok: true, id: "ArchivoDelPuente0001", ya: false, creadas: [0, 3, 4] });
     }
     throw new Error("pedido inesperado: " + u);
   };
@@ -382,6 +389,89 @@ for(const cuerpo of [{ accion: "previsualizar", gasto: GASTO }, { accion: "compr
   const m2 = mundo({ tokenNiega: true });
   const r2 = await previsualizar(m2);
   eq("previsualizar: si Google no da el permiso, lo mismo", [r2.cuerpo.plan.ruta, r2.cuerpo.falta], [null, "google"]);
+}
+
+/* ---------- El puente (30/11/2026): el archivo lo sube un Google Apps Script de la cuenta dueña de «Registro» ---------- */
+{
+  const PUENTE = "https://script.google.com/macros/s/AKfycbxUnaDireccionInventadaDeApps0123456789/exec", CLAVE_P = "UnaClaveLargaInventadaParaLasPruebas2026";
+  const ENV_P = { ...ENV, GASTOS_PUENTE_URL: PUENTE, GASTOS_PUENTE_CLAVE: CLAVE_P };
+  const con = (o = {}) => mundo({ ...o });
+  const m = con();
+  const r = await copiar(m, {}, { env: ENV_P });
+  eq("puente: copiar lo manda al puente y anota el ID que contesta", [resumen(r), m.reg.marcas], [[200, { estado: "copiado", ya: false, creadas: ["año", "mes", "hoja"] }],
+    [{ p_gasto: GASTO, p_estado: "copiado", p_drive_id: "ArchivoDelPuente0001", p_motivo: null }]]);
+  const q = m.reg.puente[0];
+  eq("puente: un solo pedido, a la dirección del puente, como POST que sigue la redirección y con tiempo máximo", [m.reg.puente.length, q.u, q.metodo, q.redirect, q.tipo, q.conSenal], [1, PUENTE, "POST", "follow", "text/plain;charset=utf-8", true]);
+  eq("puente: el pedido lleva la clave, la acción, el «Registro» de la base y el gasto", [q.cuerpo.clave, q.cuerpo.accion, q.cuerpo.registro, q.cuerpo.gasto], [CLAVE_P, "subir", REGISTRO, GASTO]);
+  eq("puente: el camino es año › Control de Gastos › persona (con sus nombres) › mes › viaje", q.cuerpo.ruta, [["2026"], ["Control de Gastos"], ["Persona A"], ["09. Septiembre"], ["Curazao"]]);
+  eq("puente: el nombre y el tipo del archivo, y el archivo entero en base64", [q.cuerpo.nombre, q.cuerpo.tipo, Buffer.from(q.cuerpo.datos, "base64").toString("latin1")], ["5-9-2026 - Taxi - Curazao.pdf", "application/pdf", "%PDF-1.4 un comprobante de mentira"]);
+  eq("puente: no le pide a Google el permiso de escribir ni toca Drive con la cuenta de servicio", [m.reg.scopes, m.reg.google, m.d.llamadas.length], [[], 0, 0]);
+  eq("puente: la respuesta al navegador no trae el ID de «Registro» ni la clave", [JSON.stringify(r.cuerpo).includes(REGISTRO), JSON.stringify(r.cuerpo).includes(CLAVE_P)], [false, false]);
+  eq("puente: sigue preguntándole a la base con la sesión de quien llama, y leyendo el comprobante del bucket con ella", [m.reg.base.map(b => b.nombre), m.reg.almacen.length], [["gastos_drive_destino", "gastos_drive_marcar"], 1]);
+
+  // Con varios nombres de la persona, van todos (el primero crea; los otros reconocen una carpeta que ya está).
+  const v = con({ destino: destino({ nombres: ["Ana", "anita", "Ana Pérez"] }) });
+  await copiar(v, {}, { env: ENV_P });
+  eq("puente: los nombres de la persona van todos, en su orden", v.reg.puente[0].cuerpo.ruta[2], ["Ana", "anita", "Ana Pérez"]);
+  const rutina = con({ destino: destino({ rutina: true, mes_rutina: "2026-09-01", desde: null, lugar: "Rutina de septiembre" }, { fecha: "2026-09-12", concepto: "Cena", archivo_nombre: "cena.jpg", archivo_tipo: "image/jpeg" }) });
+  await copiar(rutina, {}, { env: ENV_P });
+  eq("puente: una rutina va a persona › mes › «Rutina»", [rutina.reg.puente[0].cuerpo.ruta.slice(3), rutina.reg.puente[0].cuerpo.tipo], [[["09. Septiembre"], ["Rutina"]], "image/jpeg"]);
+  const viaje = con({ destino: destino({ desde: "2026-11-16", lugar: "Visita a Guayaquil", destinos: ["Visita a Guayaquil", "Visita a Quito"], nombre_viaje: null }, { fecha: "2026-11-19" }) });
+  await copiar(viaje, {}, { env: ENV_P });
+  eq("puente: un viaje de varios destinos va en una sola carpeta con los lugares juntos", viaje.reg.puente[0].cuerpo.ruta.slice(3), [["11. Noviembre"], ["Guayaquil y Quito"]]);
+
+  // Lo que contesta el puente → lo que se anota.
+  const casos = [
+    [{ ok: false, motivo: "clave" }, "error", "permiso"], [{ ok: false, motivo: "carpeta" }, "error", "carpeta"], [{ ok: false, motivo: "permiso" }, "error", "permiso"],
+    [{ ok: false, motivo: "pedido" }, "error", "rechazado"], [{ ok: false, motivo: "muy-grande" }, "error", "muy-grande"],
+    [{ ok: false, motivo: "ocupado" }, "pendiente", "google"], [{ ok: false, motivo: "limite" }, "pendiente", "limite"], [{ ok: false, motivo: "google" }, "pendiente", "google"],
+    [{ ok: false, motivo: "algo-raro" }, "pendiente", "google"], [{ ok: false }, "pendiente", "google"],
+  ];
+  for(const [cuerpo, estado, motivo] of casos){
+    const c = con({ puente: cuerpo });
+    const x = await copiar(c, {}, { env: ENV_P });
+    eq(`puente: contesta ${JSON.stringify(cuerpo)} → «${estado}» por «${motivo}»`, [resumen(x), c.reg.marcas], [[200, { estado, motivo }], [{ p_gasto: GASTO, p_estado: estado, p_drive_id: null, p_motivo: motivo }]]);
+  }
+  const ya = con({ puente: { ok: true, id: "ArchivoQueYaEstaba01", ya: true, creadas: [] } });
+  eq("puente: si el gasto ya estaba, lo dice y lo anota con el ID que ya tenía", [resumen(await copiar(ya, {}, { env: ENV_P })), ya.reg.marcas[0].p_drive_id], [[200, { estado: "copiado", ya: true, creadas: [] }], "ArchivoQueYaEstaba01"]);
+  const raro = con({ puente: { ok: true, id: "../no es un id", ya: false, creadas: [] } });
+  eq("puente: un ID que no parece de Drive se toma como un fallo (la base no lo aceptaría)", [resumen(await copiar(raro, {}, { env: ENV_P })), raro.reg.marcas.map(x => x.p_estado)], [[200, { estado: "pendiente", motivo: "google" }], ["pendiente"]]);
+  const niveles = con({ puente: { ok: true, id: "ArchivoDelPuente0002", ya: false, creadas: [0, 1, 2, 3, 4, 9, -1] } });
+  eq("puente: dice qué carpetas se crearon (y no inventa niveles que no existen)", (await copiar(niveles, {}, { env: ENV_P })).cuerpo.creadas, ["año", "control", "persona", "mes", "hoja"]);
+
+  // Cuando el puente no contesta como debe: se reintenta solo.
+  const html = con({ puente: new Response("<html>Inicia sesión</html>", { status: 200 }) });
+  eq("puente: si contesta una página y no datos (Google pide iniciar sesión): «pendiente» por «google»", resumen(await copiar(html, {}, { env: ENV_P })), [200, { estado: "pendiente", motivo: "google" }]);
+  const e500 = con({ puente: new Response("{}", { status: 500 }) });
+  eq("puente: un error 500: «pendiente» por «google»", resumen(await copiar(e500, {}, { env: ENV_P })), [200, { estado: "pendiente", motivo: "google" }]);
+  const cae = con({ puenteCae: true });
+  const xc = await copiar(cae, {}, { env: ENV_P });
+  eq("puente: si se corta la red o tarda de más: «pendiente» por «google», y no se devuelve el texto del error", [resumen(xc), JSON.stringify(xc.cuerpo).includes("example.org"), cae.reg.marcas.map(x => x.p_estado)], [[200, { estado: "pendiente", motivo: "google" }], false, ["pendiente"]]);
+
+  // Lo que se revisa antes de mandarle nada al puente.
+  const sinReg = con({ destino: destino({ registro: null }) }), sinNombre = con({ destino: destino({ nombres: [] }) }), grande = con({ almacen: { largo: 26 * 1024 * 1024 } });
+  eq("puente: sin «Registro» cargado en Toldot, no se le manda nada al puente", [resumen(await copiar(sinReg, {}, { env: ENV_P })), sinReg.reg.puente.length], [[200, { estado: "error", motivo: "sin-registro" }], 0]);
+  eq("puente: un archivo de más de 25 MB no se manda", [resumen(await copiar(grande, {}, { env: ENV_P })), grande.reg.puente.length], [[200, { estado: "error", motivo: "muy-grande" }], 0]);
+  const apagado = con({ destino: destino({ activo: false }) });
+  eq("puente: con la copia apagada, no se llama al puente", [resumen(await copiar(apagado, {}, { env: ENV_P })), apagado.reg.puente.length], [[200, { estado: "apagado" }], 0]);
+
+  // Una configuración que no es la del puente: no se manda el comprobante a cualquier lado.
+  for(const [n, env] of [
+    ["una dirección que no es de Apps Script", { ...ENV, GASTOS_PUENTE_URL: "https://ejemplo.org/macros/s/AKfycbxUnaDireccionInventadaDeApps0123456789/exec", GASTOS_PUENTE_CLAVE: CLAVE_P }],
+    ["una dirección sin https", { ...ENV, GASTOS_PUENTE_URL: PUENTE.replace("https", "http"), GASTOS_PUENTE_CLAVE: CLAVE_P }],
+    ["una dirección que no termina en /exec", { ...ENV, GASTOS_PUENTE_URL: PUENTE.replace("/exec", "/dev"), GASTOS_PUENTE_CLAVE: CLAVE_P }],
+    ["una dirección con algo de más", { ...ENV, GASTOS_PUENTE_URL: PUENTE + "?x=1", GASTOS_PUENTE_CLAVE: CLAVE_P }],
+    ["una clave de menos de 20 letras", { ...ENV, GASTOS_PUENTE_URL: PUENTE, GASTOS_PUENTE_CLAVE: "corta" }],
+    ["sin clave", { ...ENV, GASTOS_PUENTE_URL: PUENTE }],
+    ["sin dirección", { ...ENV, GASTOS_PUENTE_CLAVE: CLAVE_P }],
+  ]){
+    const c = con();
+    await copiar(c, {}, { env });
+    eq(`puente: con ${n}, no se usa el puente (se sigue con la cuenta de servicio)`, [c.reg.puente.length, c.reg.scopes], [0, [ALCANCE_DRIVE]]);
+  }
+  const prev = con();
+  await previsualizar(prev, { env: ENV_P });
+  eq("puente: «previsualizar» sigue siendo de solo leer, con la cuenta de servicio, y no llama al puente", [prev.reg.puente.length, prev.reg.scopes], [0, [ALCANCE_LECTURA]]);
 }
 
 console.log(`${pass} pasaron, ${fail} fallaron`);
