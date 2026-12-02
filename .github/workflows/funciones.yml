@@ -191,6 +191,23 @@ jobs:
               else if(!c && r.status === 404) dicho = "✗ Esa dirección no existe: copiala de nuevo desde Implementar › Administrar implementaciones (termina en /exec)";
               else if(!c && r.ok) dicho = "✗ La dirección contestó una página y no la respuesta del puente: en la implementación tiene que decir «Ejecutar como: Yo» y «Quién tiene acceso: Cualquier persona»";
             }catch(e){ /* sin respuesta */ }
+            // Si no quedó claro qué pasó, se cuenta lo que contesta Google (códigos y tipos, nunca la clave ni la dirección): el pedido
+            // de prueba sin seguir la redirección, y la misma dirección con GET (que es lo que hace un navegador).
+            if(dicho.startsWith("· El puente no contestó")){
+              const dec = (r) => "HTTP " + r.status + " (" + (r.headers.get("content-type") || "sin tipo") + ")";
+              let det = "";
+              try{
+                const r1 = await fetch(p.url, { method: "POST", redirect: "manual", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ clave: p.clave, accion: "ping" }), signal: AbortSignal.timeout(30000) });
+                const loc = r1.headers.get("location");
+                det += "POST: " + dec(r1) + (loc ? " → redirige a " + new URL(loc).host : "");
+                if(loc){ const r2 = await fetch(loc, { redirect: "manual", signal: AbortSignal.timeout(30000) }); det += " · luego GET: " + dec(r2) + " «" + (await r2.text()).replace(/\s+/g, " ").slice(0, 100) + "»"; }
+              }catch(e){ det += "POST: error de red (" + String((e && e.cause && e.cause.code) || (e && e.message) || e).slice(0, 60) + ")"; }
+              try{
+                const g = await fetch(p.url, { redirect: "follow", signal: AbortSignal.timeout(30000) });
+                det += " · GET directo: " + dec(g) + " «" + (await g.text()).replace(/\s+/g, " ").slice(0, 100) + "»";
+              }catch(e){ det += " · GET directo: error de red (" + String((e && e.cause && e.cause.code) || (e && e.message) || e).slice(0, 60) + ")"; }
+              dicho += " — " + det;
+            }
             console.log(dicho);' | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Publicar la función y sus secretos
