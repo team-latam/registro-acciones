@@ -189,7 +189,7 @@ jobs:
               else if(c && c.motivo === "clave") dicho = "✗ El puente contesta pero no reconoce la clave: la de GitHub no es la de las propiedades del script";
               else if(c && c.motivo === "carpeta") dicho = "✗ El puente contesta pero no ve «Registro»: falta la propiedad REGISTRO o es de otra carpeta";
               else if(!c && r.status === 404) dicho = "✗ Esa dirección no existe: copiala de nuevo desde Implementar › Administrar implementaciones (termina en /exec)";
-              else if(!c && r.ok) dicho = "✗ La dirección contestó una página y no la respuesta del puente: en la implementación tiene que decir «Ejecutar como: Yo» y «Quién tiene acceso: Cualquier persona»";
+              else if(!c && (r.ok || r.status === 401 || r.status === 403)) dicho = "✗ La dirección contestó una página y no la respuesta del puente: en la implementación tiene que decir «Ejecutar como: Yo» y «Quién tiene acceso: Cualquier persona»";
             }catch(e){ /* sin respuesta */ }
             // Si no quedó claro qué pasó, se cuenta lo que contesta Google (códigos y tipos, nunca la clave ni la dirección): el pedido
             // de prueba sin seguir la redirección, y la misma dirección con GET (que es lo que hace un navegador).

@@ -22,7 +22,7 @@ Tené a mano: la cuenta de Gmail dueña de la carpeta «LatAm» y tu cuenta de G
    Abajo, en el «Registro de ejecución», tiene que decir `✓ CLAVE: la inventé…`, `✓ REGISTRO: encontré «LatAm › Registro»…` y, en la última línea, **la clave** (una fila de 64 letras y números). **Copiá esa última línea** y guardala: la vas a usar en el paso 5.
    Si dice `✗ REGISTRO…`, esa línea cuenta qué falta (por ejemplo, que esa cuenta no tiene «LatAm»).
 4. **Publicalo.** Arriba a la derecha **Implementar** → **Nueva implementación** → la ruedita de «Seleccionar tipo» → **Aplicación web**. Descripción: `v1`. **Ejecutar como: Yo.**
-   **Quién tiene acceso: Cualquier persona.** → **Implementar**. Copiá la **URL de la aplicación web** (termina en `/exec`).
+   **Quién tiene acceso: Cualquier persona** (a secas: **no** «Cualquier persona con cuenta de Google», que pide iniciar sesión y deja afuera a Toldot y a GitHub). → **Implementar**. Copiá la **URL de la aplicación web** (termina en `/exec`).
 5. **Cargala en GitHub**, igual que la llave de la cuenta de Gastos: https://github.com/team-latam/registro-acciones/settings/secrets/actions/new, dos veces (una por secreto):
    - `GASTOS_PUENTE_URL` = la URL del paso 4.
    - `GASTOS_PUENTE_CLAVE` = la clave del paso 3.
@@ -30,6 +30,14 @@ Tené a mano: la cuenta de Gmail dueña de la carpeta «LatAm» y tu cuenta de G
    `✓ El puente de Gastos está cargado` y `✓ El puente contesta, reconoce la clave y ve «Registro»`. Si dice otra cosa, esa línea dice qué revisar.
 7. **Probalo.** En Drive, borrá las carpetas vacías que dejó la primera prueba (las que creó `registro-gastos` y no tienen nada adentro). En Toldot, Administración › Gastos › Copia a
    Drive → **Reintentar ahora**. «Cómo va» tiene que pasar a «1 copiado» y el archivo tiene que estar en `Registro › año › Control de Gastos › persona › mes › viaje`.
+
+## Si algo no anda
+
+- **El resumen de «Funciones de Supabase» dice «La dirección contestó una página…»** (o, en el detalle, `HTTP 401` y una dirección de `accounts.google.com`): la publicación pide iniciar sesión. Pasó en la primera instalación (2/12/2026): estaba en «Cualquier persona con cuenta de Google». Se arregla en
+  Implementar › Administrar implementaciones › ✏ › **Quién tiene acceso: Cualquier persona** y **Versión: Nueva versión** › Implementar (la URL no cambia), y se vuelve a correr «Funciones de Supabase».
+- **No lo pruebes abriendo la URL en una ventana de incógnito sin mirar si te pidió iniciar sesión:** si entraste a tu cuenta ahí, ves la respuesta del puente aunque Toldot y GitHub no puedan verla (el 2/12 engañó). La prueba que vale es el resumen de GitHub y, en Apps Script, la lista de **Ejecuciones**: cada
+  pedido de Toldot aparece como `doPost`. Si no hay ningún `doPost`, los pedidos no están llegando.
+- **«Cómo va» en Toldot dice «Google tardó o falló. Se reintentan solos»** y en Ejecuciones no hay `doPost`: lo de arriba. Si hay `doPost` con «Error», tocalo: el mensaje dice qué falló.
 
 ## Después
 

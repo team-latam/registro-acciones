@@ -87,7 +87,7 @@ anotó que no hay anotado el OK del usuario para subirlas y, preguntado, dijo qu
 
 **El puente (30/11/2026).** La primera copia real mostró que la cuenta de servicio de Gastos no puede subir archivos a «Registro» (está en «Mi unidad» de una cuenta de Gmail). Se armó un «puente» (un Google Apps Script
 en esa cuenta, `supabase/functions/_puente_gastos/`): hasta que el usuario lo instale (`LEEME.md` de esa carpeta: pegar el script, ejecutar `preparar` —inventa la clave y encuentra «Registro» solo—, publicarlo, dos secretos en GitHub y correr «Funciones de Supabase»),
-la copia a Drive no puede subir archivos. Los comprobantes siguen guardados en Toldot, nada se pierde.
+la copia a Drive no podía subir archivos. **Instalado y andando desde el 2/12/2026** (9 comprobantes copiados de verdad); si algo no anda: «Si algo no anda» en ese `LEEME.md`. Los comprobantes siguen guardados en Toldot, nada se pierde.
 
 **Lo que tiene que hacer el usuario para que Drive empiece a copiar:** (1) pegar el link de la carpeta «Registro» en Administración › Gastos › Copia a Drive y tocar «Comprobar»; (2) mirar «Así se copiaría» con
 gastos de verdad; (3) prender el interruptor (viene apagado; con él apagado no se copia nada). La llave de la cuenta de Gastos (`GOOGLE_CUENTA_GASTOS`) ya se cargó el 28/11. **Conviene hacerlo recién cuando K1 esté
