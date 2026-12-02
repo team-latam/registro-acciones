@@ -115,7 +115,9 @@ const b = await abrirNavegador();
   eq("repetición: la tarjeta dice el día de la que se viene",
      await p.$eval("#eventCardBody .ev-when", e => e.textContent.includes("🔁")), true);
   await p.click('#eventCardBody [data-action="event-card-calendario"]');
-  await p.waitForTimeout(500);
+  // Se espera a que el Calendario dibuje la fecha de destino (con 500 ms fijos, en GitHub a veces se leía antes: falló en main el 2/12/2026).
+  // Si nunca aparece no se cuelga: se lee igual y la comprobación falla por lo que corresponde.
+  await p.waitForSelector(".cal-cell.cal-destino", { timeout: 8000 }).catch(() => {});
   eq("repetición: Ver calendario va a esa fecha (en 2 días), no al arranque (hace 5)",
      await p.$$eval(".cal-cell.cal-destino", l => l.map(e => e.dataset.date)), [dia(-2)]);
 
