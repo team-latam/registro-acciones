@@ -448,7 +448,7 @@ function planillaCargar(p) {
       const tope = Math.min(hasta, hoja.getMaxRows());
       for (let i = 0; i < columnas.length; i++) {
         const celdas = hoja.getRange(desde, columnas[i], tope - desde + 1, 1).getValues();
-        for (let k = 0; k < celdas.length; k++) if (!vacio(celdas[k][0])) return { ok: false, motivo: "ocupado" };
+        for (let k = 0; k < celdas.length; k++) if (!vacio(celdas[k][0])) return { ok: false, motivo: "filas-ocupadas" };
       }
     }
 

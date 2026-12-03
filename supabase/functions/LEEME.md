@@ -333,3 +333,23 @@ la de la función en `_compartido/gastos_drive_funcion.mjs` (`gastos-drive/index
 puesto a mano, que manda) y `desde` (el primero que empieza). La pieza (`_compartido/gastos_drive.mjs`: `sinPrefijoComun`, `unirDestinos`, `planDeDestino`) los junta en una sola carpeta:
 «Guayaquil, Montañita y Quito» (sin el «Visita a» que comparten, con comas y una «y»; si no entra en 80 letras, «A, B y 2 más»). La misma regla está en `index.html` y
 `herramientas/pruebas/gastos_viaje_test.mjs` las compara.
+
+---
+
+# La función `gastos-planilla`: cargar una rendición a la planilla «Rendición de gastos» (3/12/2026)
+
+La etapa 3 de Gastos (`docs/rendicion-gastos/README.md`, «Etapa 3»): las rendiciones aprobadas se cargan a la planilla de Google de cada persona (una solapa por mes) o, mientras se prueba, a una **copia de
+prueba**. La lógica sin nada de afuera (qué filas se aceptan, en qué solapa va cada una, cómo se reparte un viaje que cruza de mes, cómo se ven en la vista previa, cómo se le habla al puente) está en
+`_compartido/gastos_planilla.mjs`; la de la función, en `_compartido/gastos_planilla_funcion.mjs` (`gastos-planilla/index.ts` solo la conecta); la planilla la escribe el **puente** (`_puente_gastos/puente.gs`), el único que
+puede crear archivos en «Mi unidad». Pruebas: `_pruebas/gastos_planilla.mjs`, `_pruebas/gastos_planilla_funcion.mjs` y `_pruebas/puente_planilla.mjs`, contra una base y un puente de mentira. Usa los mismos secretos que la copia a Drive
+(`GASTOS_PUENTE_URL` y `GASTOS_PUENTE_CLAVE`): sin ellos contesta «sin-puente».
+
+- **Solo un administrador** (el fijo o el de rol; Finanzas no), y se lo pregunta a la base con la sesión de quien llama (`puede_gestionar_gastos_planilla`). Ninguna acción usa una llave de servicio.
+- **Pedidos:** `vista` (qué se cargaría y dónde: la planilla, la solapa, en qué fila sigue y cada fila como se vería, con cuáles ya están; **no escribe nada**), `cargar`, `deshacer` (borra solo las filas de esa carga) y `buscar` («Planillas encontradas»).
+- **El navegador solo manda las filas** (armadas en castellano por la app, con el mismo armado que la planilla del PDF de entrega). A dónde van, el modo (`prueba` o `real`), la carpeta «Registro» y los nombres con los que se busca la carpeta de la persona
+  salen de la base (`gastos_planilla_destino`), y cada fila tiene que ser de un gasto aprobado de esa rendición. Lo que mande el navegador de más no cuenta. **En modo «prueba» nunca se escribe la planilla de la persona**, y «real» solo lo dice la base y solo después de una prueba cargada.
+- **No se repite nada:** cada fila lleva en una columna oculta el ID del gasto; si ya está (o hay otra con la misma fecha, monto y concepto) se muestra como «ya cargada» o «parecida» y no se escribe. Se anota en la base solo lo que el puente dice que escribió.
+- **Un viaje que cruza de mes:** la vista dice cuántas filas irían a cada solapa con cada respuesta («todo en el mes en que termina» o «cada gasto en su mes»); un viaje de diciembre a enero usa la solapa y la carpeta del año que viene.
+- **Lo que no salió se explica con una palabra** (`sin-planilla`, `varias`, `solapa` —con las solapas que sí tiene—, `cabecera` —con las columnas que faltan—, `filas-ocupadas`, `sin-carpeta`, `permiso`, `ocupado`, `limite`, `google`, `sin-registro`, `anotar`), nunca con lo que dijo Google.
+- **Si se escribió y la base no alcanzó a anotarlo:** contesta 502 «anotar» con `escrito: true`; la próxima vista reconoce esas filas por su ID oculto y no se repiten.
+- La publica el mismo workflow «Funciones de Supabase» (`.github/workflows/funciones.yml`), que revisa que contesta y pide sesión.

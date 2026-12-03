@@ -324,7 +324,7 @@ const buscar = (m, extra = {}) => m.post({ clave: CLAVE, registro: REGISTRO, acc
   hoja.filas.push([]); hoja.filas.push(["", "", "", "", "", "", "", "TOTAL", "", "", "", "", "", ""]);   // la fila 7
   const antes = m.foto(m.original);
   const r = cargar(m, { modo: "real", filas: [fila(1), fila(2)] });
-  eq("celdas ocupadas en el lugar de las filas nuevas (la 6 y la 7): «ocupado» y no se escribe NADA (ni se crea la columna oculta)", [r.ok, r.motivo, m.foto(m.original)], [false, "ocupado", antes]);
+  eq("celdas ocupadas en el lugar de las filas nuevas (la 6 y la 7): «filas-ocupadas» y no se escribe NADA (ni se crea la columna oculta)", [r.ok, r.motivo, m.foto(m.original)], [false, "filas-ocupadas", antes]);
   const sola = cargar(m, { modo: "real", filas: [fila(1)] });
   eq("con una sola fila, que cae en la 6 (libre), sí entra; la de totales de la 7 no se toca", [sola.ok, sola.desde, m.valores(m.original, "DIC26")[6][7]], [true, 6, "TOTAL"]);
 }

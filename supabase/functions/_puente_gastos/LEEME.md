@@ -31,6 +31,20 @@ Tené a mano: la cuenta de Gmail dueña de la carpeta «LatAm» y tu cuenta de G
 7. **Probalo.** En Drive, borrá las carpetas vacías que dejó la primera prueba (las que creó `registro-gastos` y no tienen nada adentro). En Toldot, Administración › Gastos › Copia a
    Drive → **Reintentar ahora**. «Cómo va» tiene que pasar a «1 copiado» y el archivo tiene que estar en `Registro › año › Control de Gastos › persona › mes › viaje`.
 
+## Si ya lo tenías instalado: sumar la carga a la planilla (etapa 3, 3/12/2026)
+
+El puente ahora también abre la planilla «Rendición de gastos» de cada persona (y una copia de prueba) y le agrega filas. Eso necesita un permiso más («Hojas de cálculo») y la versión nueva
+del programita. Son unos 3 minutos, una sola vez:
+
+1. En Apps Script (la cuenta dueña de «LatAm»), borrá lo que hay en el editor y pegá, **entero**, el `puente.gs` nuevo. Guardá (el disquito).
+2. Elegí **revisar** → **Ejecutar**. Google pide un permiso nuevo: **Revisar permisos** → la cuenta → **Avanzado** → **Ir a Puente de Gastos de Toldot (no seguro)** → **Permitir**. Tiene que seguir diciendo `✓ CLAVE` y `✓ REGISTRO`.
+3. **Implementar → Administrar implementaciones → ✏ → Versión: Nueva versión → Implementar.** La URL y la clave no cambian: no hay que tocar GitHub.
+
+Qué hace con las planillas, y qué no: solo abre un Sheet que se llame **exactamente** «Rendición de gastos», dentro de `Registro › año › Control de Gastos › persona` (el Excel del sueldo, que está en esa misma carpeta,
+no se abre nunca); en modo **prueba** escribe solo en una copia, en `Registro › Pruebas de Toldot` (la crea ella); agrega las filas después de la última con datos (con una fila en blanco de por medio) y nunca pisa celdas
+con algo escrito; no escribe Cuenta, Procesado, Cotización ni Subtotal ARS; deja una columna oculta al final («Toldot») con el ID del gasto, para no repetir una fila y para poder deshacer la carga. Está probado en
+`supabase/functions/_pruebas/puente_planilla.mjs`.
+
 ## Si algo no anda
 
 - **El resumen de «Funciones de Supabase» dice «La dirección contestó una página…»** (o, en el detalle, `HTTP 401` y una dirección de `accounts.google.com`): la publicación pide iniciar sesión. Pasó en la primera instalación (2/12/2026): estaba en «Cualquier persona con cuenta de Google». Se arregla en

@@ -22,3 +22,7 @@ verify_jwt = false
 # puede copiar el comprobante de un gasto suyo (o, un gestor, de cualquiera), y lo demás es solo de un admin.
 [functions.gastos-drive]
 verify_jwt = false
+
+# Igual: la sesión la controla la base (puede_gestionar_gastos_planilla() y gastos_planilla_destino(): solo un administrador).
+[functions.gastos-planilla]
+verify_jwt = false
