@@ -75,6 +75,7 @@ gastos_estadisticas_test.mjs 6
 gastos_finanzas_test.mjs 7
 gastos_importar_lector_test.mjs 1
 gastos_importar_test.mjs 9
+gastos_planilla_ui_test.mjs 45
 gastos_pdf_test.mjs 32
 gastos_solapa_foto_test.mjs 28
 gastos_test.mjs 78

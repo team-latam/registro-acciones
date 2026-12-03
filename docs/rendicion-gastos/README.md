@@ -105,7 +105,7 @@ tocan eventos, comentarios ni la Agenda); se hace por etapas chicas; Drive y el 
    aprobar, cuenta corriente y total rápido. Sin Drive ni Sheet. Las reglas de privacidad ya quedaban armadas:
    abrirlo al equipo era prender `app_config 'preferences' → gastos.abierto`.
 2. Copia a Drive.
-3. Carga al Sheet, con aprobación (**decidida el 2/12/2026, opción A; maqueta mostrada; sin construir**: ver «Etapa 3» más abajo).
+3. Carga al Sheet, con aprobación (**decidida el 2/12/2026, opción A; construida el 3/12/2026 en la rama, sin pasar a `main`: espera el OK del usuario con capturas**: ver «Etapa 3» más abajo).
 4. PDF de entrega.
 5. Abrirlo a más personas (**hecho el 19/11**: abierto a todo el equipo, punto 14), y las estadísticas (**diseñadas el
    19/11**, con piloto y plano: ver «Estadísticas, rol Finanzas y análisis»; falta construirlas).
@@ -172,7 +172,7 @@ interruptor**). Después, la primera prueba real: pegar «Registro», mirar «As
 **Pendiente de decidir:** cuándo un viaje es «de otra persona» (el nombre «Lugar - Persona» de las carpetas de hoy); por ahora la función lo soporta pero la base manda siempre «propio».
 Y los comprobantes de la cuenta corriente (recibos de adelantos y cambios de moneda), que van en otras rutas del bucket, todavía no se copian.
 
-### Etapa 3, la carga a la planilla (decidida el 2/12/2026, opción A; **maqueta mostrada al usuario; sin construir**)
+### Etapa 3, la carga a la planilla (decidida el 2/12/2026, opción A; **construida el 3/12/2026 en la rama; sin pasar a `main`**)
 
 El 2/12, con la copia a Drive andando (el puente), el usuario preguntó si el sistema también podía cargar la planilla. **Eligió la opción A: la planilla «Rendición de gastos» de cada persona** (la de una solapa por mes,
 la que cada uno ya tiene en su carpeta de «Registro»). Eso **reemplaza** la idea del 18/11 de «todo junto en una sola base con una columna de quién rindió»: el «todo junto» ya lo hace el sistema (filtros y estadísticas);
@@ -205,6 +205,22 @@ planilla (por si alguien la editó) y se detiene si no la reconoce (solapa que n
 - Por eso la «última fila con datos» se busca en «Fecha» y «Concepto», no por el largo de la hoja (una columna con fórmulas en filas vacías la alargaría).
 
 **Sin datos de verdad en el repo:** ni el ID de la planilla, ni los de las carpetas, ni nombres o tarjetas de las personas (la maqueta usó gente y montos inventados; las capturas no se guardan acá).
+
+**Cómo quedó construida (3/12/2026, en la rama `claude/pensive-carson-eb5riw`; todo con prueba; NO está en `main`):**
+- **Base** (`supabase/33-gastos-planilla.sql`, con su prueba en el laboratorio de SQL): `gastos_planilla_ajustes` (una fila: apagada de fábrica, modo `prueba` o `real`; «real» solo después de una carga de prueba que no se deshizo; la
+  fecha de prendido la pone un disparador), `gastos_planilla_cargas` y `gastos_planilla_filas` (qué gasto fue a qué fila). Solo un admin las lee; nadie escribe directo: lo hacen las funciones de la base.
+- **Función `gastos-planilla`** (`supabase/functions/gastos-planilla/`, la lógica en `_compartido/gastos_planilla*.mjs`; sin llave de servicio: trabaja con la sesión de quien llama, que tiene que ser admin). Cuatro acciones:
+  `vista` (mira, **no escribe**), `cargar`, `deshacer` y `buscar` (qué planilla tiene cada persona). La app arma las filas en castellano y la función las valida; la base decide el modo, la carpeta y los nombres.
+- **Puente** (`supabase/functions/_puente_gastos/puente.gs`, ahora también con «Hojas de cálculo»): busca la planilla «Rendición de gastos» de la persona, hace la copia de prueba en «Pruebas de Toldot» y escribe las 10 columnas
+  más la oculta con el id del gasto. Antes de escribir vuelve a mirar la planilla y se detiene si no la reconoce. **Nunca abre la planilla de sueldos.** Para que ande, el usuario tiene que volver a pegar el `puente.gs` nuevo,
+  correr `revisar` y aceptar el permiso nuevo (ver `supabase/functions/_puente_gastos/LEEME.md`).
+- **Pantallas** (`index.html`, solo para admins): la tarjeta «Carga a la planilla» en Administración › Gastos (interruptor, de prueba o de verdad, «Planillas encontradas» y «Cómo va»); en la rendición aprobada, la barra
+  («Podés probar la carga en una copia» / «Falta cargar a la planilla») y «Cargar a la planilla…»; la ventana con las filas a la vista, la pregunta del mes que cruza, el resultado con «Abrir…» y «Deshacer esta carga».
+  «Falta cargar» solo aparece en «real» y en rendiciones aprobadas después de prender; las anteriores avisan que pueden estar ya. En una persona sin admin no se ve nada ni se lee nada.
+- **Pruebas:** `supabase/functions/_pruebas/gastos_planilla.mjs`, `gastos_planilla_funcion.mjs` y `puente_planilla.mjs` (con roturas a propósito en cada una) y `herramientas/pruebas/gastos_planilla_ui_test.mjs` (la pantalla, en cuatro
+  idiomas, celular y hebreo).
+- **Falta:** el OK del usuario con capturas para llevarlo a `main` (al llegar, `33-gastos-planilla.sql` se aplica a la base real y la función se publica), después probar la copia de prueba con una rendición de verdad, y recién con el
+  OK pasar a la planilla real. «Procesado» sigue vacía (el usuario no contestó).
 
 ### Viajes con varios destinos (28/11/2026; **llegó a `main` la noche del 28/11/2026**, junto con la etapa 2: ver el aviso de arriba, auditoría K7)
 
