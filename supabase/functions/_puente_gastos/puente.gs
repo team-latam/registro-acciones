@@ -16,6 +16,18 @@
    - Una sola copia a la vez (así no se crean carpetas repetidas).
    - Contesta con una palabra cuando algo sale mal; nunca con lo que dijo Google.
 
+   Desde el 3/12/2026 (etapa 3 de Gastos, docs/rendicion-gastos/README.md) también CARGA LA PLANILLA «Rendición de gastos» de cada persona
+   (la que está en «Registro › año › Control de Gastos › persona»): la lee, dice en qué fila seguiría y escribe las filas que Toldot le manda
+   (planilla_ver, planilla_cargar, planilla_deshacer, planilla_buscar). Con estas reglas, que no se pueden saltear:
+   - Solo abre un archivo de Google «Hojas de cálculo» que se llame EXACTAMENTE «Rendición de gastos» y esté adentro de «Registro» (la planilla de sueldos
+     que hay en la misma carpeta nunca se abre), o la copia de prueba que hizo ella misma en «Registro › Pruebas de Toldot».
+   - En modo «prueba» no toca la planilla de la persona: hace una copia en «Registro › Pruebas de Toldot» y escribe ahí.
+   - Solo AGREGA filas al final (después de una fila en blanco) y solo en las columnas que conoce; no pisa nada: si las celdas donde iría una fila ya
+     tienen algo escrito, no escribe y avisa. No toca «Cuenta», «Procesado», «Cotización» ni «Subtotal ARS».
+   - Cada fila lleva en una columna oculta («Toldot») el ID del gasto: así no se carga dos veces y «Deshacer» borra solo lo que cargó Toldot.
+   - Un texto que empiece con «=», «+», «-» o «@» se escribe como texto (nunca como fórmula).
+   Para esto el programita pide, una vez, el permiso de «Hojas de cálculo de Google» (LEEME.md, «Si ya lo tenías instalado»).
+
    Propiedades del script (Configuración del proyecto › Propiedades del script). Las carga sola la función `preparar`
    (Ejecutar › preparar, una vez); a mano, serían:
      CLAVE     una clave larga inventada (30 letras y números o más); la misma que se carga en GitHub como GASTOS_PUENTE_CLAVE
@@ -61,8 +73,8 @@ function motivoDeError(err) {
   return "google";
 }
 
-// Usa la carpeta que ya está (la más vieja que se llame así) o la crea con el primer nombre.
-function buscarOCrearCarpeta(padre, nombres) {
+// La carpeta que ya está (la más vieja que se llame así; con el primer nombre que coincida de la lista), o null.
+function buscarCarpeta(padre, nombres) {
   const lista = nombres.map(function (n) { return limpiarNombre(n); });
   const hijas = [];
   const it = padre.getFolders();
@@ -73,9 +85,16 @@ function buscarOCrearCarpeta(padre, nombres) {
   hijas.sort(function (a, b) { return a.creada - b.creada; });
   for (let i = 0; i < lista.length; i++) {
     const n = normalizar(lista[i]);
-    for (let j = 0; j < hijas.length; j++) if (hijas[j].norma === n) return { carpeta: hijas[j].carpeta, creada: false };
+    for (let j = 0; j < hijas.length; j++) if (hijas[j].norma === n) return hijas[j].carpeta;
   }
-  return { carpeta: padre.createFolder(lista[0]), creada: true };
+  return null;
+}
+
+// Usa la carpeta que ya está (la más vieja que se llame así) o la crea con el primer nombre.
+function buscarOCrearCarpeta(padre, nombres) {
+  const hallada = buscarCarpeta(padre, nombres);
+  if (hallada) return { carpeta: hallada, creada: false };
+  return { carpeta: padre.createFolder(limpiarNombre(nombres[0])), creada: true };
 }
 
 // «Nombre.pdf» → «Nombre (2).pdf» si ya hay uno igual en esa carpeta.
@@ -151,6 +170,399 @@ function subir(p) {
   }
 }
 
+/* ======================================================================
+   La planilla «Rendición de gastos» (etapa 3)
+   ====================================================================== */
+const SHEETS = "application/vnd.google-apps.spreadsheet";
+const NOMBRE_PLANILLA = "rendicion de gastos";   // normalizado: el nombre EXACTO del archivo, ni más ni menos (la de sueldos tiene otro nombre)
+const NOMBRE_CONTROL = "Control de Gastos";
+const CARPETA_PRUEBAS = "Pruebas de Toldot";
+const PREFIJO_PRUEBA = "toldot_prueba:";
+const ETIQUETA_TOLDOT = "Toldot";
+const SOLAPA = /^(ENE|FEB|MAR|ABR|MAY|JUN|JUL|AGO|SEP|OCT|NOV|DIC)\d\d$/;
+const ACTIVIDADES = ["Rutina", "Visita", "Curso", "Seminario"];
+const FECHA_ISO = /^(\d{4})-(\d{2})-(\d{2})$/;
+const MAX_FILAS = 200;
+// Las columnas que Toldot llena, con los títulos con que se las reconoce (sin mayúsculas, tildes ni signos). Las demás no se tocan.
+const CAMPOS = [["fecha", ["fecha"]], ["concepto", ["concepto"]], ["actividad", ["actividad"]], ["tipo", ["tipo"]], ["moneda", ["moneda"]], ["monto", ["monto"]],
+  ["forma", ["forma de pago"]], ["quien", ["quien pago"]], ["factura", ["factura"]], ["obs", ["observaciones"]]];
+
+// «¿Quién pagó?» → «quien pago»
+function etiqueta(t) {
+  return normalizar(t).replace(/[^a-z0-9 ]/g, "").replace(/\s+/g, " ").trim();
+}
+
+// Un texto que empieza con «=», «+», «-» o «@» no puede entrar como fórmula: se escribe como texto (el apóstrofe no se ve).
+function comoTexto(t) {
+  const x = String(t == null ? "" : t).replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, " ").trim();
+  return /^[=+\-@]/.test(x) ? "'" + x : x;
+}
+
+function fechaDeIso(iso) {
+  const m = FECHA_ISO.exec(String(iso));
+  if (!m) return null;
+  const a = Number(m[1]), me = Number(m[2]), d = Number(m[3]);
+  const f = new Date(Date.UTC(a, me - 1, d));
+  return f.getUTCFullYear() === a && f.getUTCMonth() === me - 1 && f.getUTCDate() === d && a >= 2000 && a <= 2100 ? f : null;
+}
+
+function filaValida(f) {
+  if (!f || typeof f !== "object") return false;
+  if (typeof f.id !== "string" || !UUID.test(f.id)) return false;
+  if (!fechaDeIso(f.fecha)) return false;
+  if (typeof f.concepto !== "string" || !f.concepto.trim() || f.concepto.length > 200) return false;
+  if (ACTIVIDADES.indexOf(f.actividad) < 0) return false;
+  if (typeof f.tipo !== "string" || !f.tipo.trim() || f.tipo.length > 80) return false;
+  if (typeof f.moneda !== "string" || !f.moneda.trim() || f.moneda.length > 8) return false;
+  if (typeof f.monto !== "number" || !isFinite(f.monto) || Math.abs(f.monto) >= 1e10) return false;
+  if (typeof f.forma !== "string" || f.forma.length > 40) return false;
+  if (typeof f.quien !== "string" || f.quien.length > 200) return false;
+  if (f.factura !== "Sí" && f.factura !== "No") return false;
+  if (typeof f.obs !== "string" || f.obs.length > 1000) return false;
+  return true;
+}
+
+function planillaPedidoValido(p, conSolapa) {
+  if (typeof p.anio !== "number" || p.anio % 1 !== 0 || p.anio < 2000 || p.anio > 2100) return false;
+  if (!Array.isArray(p.persona) || p.persona.length < 1 || p.persona.length > 5) return false;
+  for (let i = 0; i < p.persona.length; i++) if (typeof p.persona[i] !== "string" || !p.persona[i].trim() || p.persona[i].length > 200) return false;
+  if (conSolapa && (typeof p.solapa !== "string" || !SOLAPA.test(p.solapa))) return false;
+  return true;
+}
+
+// La carpeta de una persona (Registro › año › Control de Gastos › persona), SIN crear nada: null si falta alguna.
+function carpetaDeLaPersona(registro, anio, nombres) {
+  const pasos = [[String(anio)], [NOMBRE_CONTROL], nombres];
+  let actual = registro;
+  for (let i = 0; i < pasos.length; i++) {
+    actual = buscarCarpeta(actual, pasos[i]);
+    if (!actual) return null;
+  }
+  return actual;
+}
+
+// Las hojas de cálculo de esa carpeta que se llaman EXACTAMENTE «Rendición de gastos».
+function planillasDe(carpeta) {
+  const halladas = [];
+  const it = carpeta.getFiles();
+  while (it.hasNext()) {
+    const f = it.next();
+    if (f.getMimeType() === SHEETS && normalizar(f.getName()) === NOMBRE_PLANILLA) halladas.push(f);
+  }
+  return halladas;
+}
+
+// { ok: true, archivo } o { ok: false, motivo: «sin-carpeta» | «sin-planilla» | «varias» }
+function ubicarPlanilla(registro, p) {
+  const carpeta = carpetaDeLaPersona(registro, p.anio, p.persona);
+  if (!carpeta) return { ok: false, motivo: "sin-carpeta" };
+  const lista = planillasDe(carpeta);
+  if (!lista.length) return { ok: false, motivo: "sin-planilla" };
+  if (lista.length > 1) return { ok: false, motivo: "varias" };
+  return { ok: true, archivo: lista[0] };
+}
+
+// ¿Ese archivo está adentro de «Registro»? (sube por las carpetas madre, hasta 12 niveles)
+function estaEnRegistro(archivo, idRegistro) {
+  let actuales = [archivo];
+  for (let nivel = 0; nivel < 12; nivel++) {
+    const siguientes = [];
+    for (let i = 0; i < actuales.length; i++) {
+      const it = actuales[i].getParents();
+      while (it.hasNext()) {
+        const padre = it.next();
+        if (padre.getId() === idRegistro) return true;
+        siguientes.push(padre);
+      }
+    }
+    if (!siguientes.length) return false;
+    actuales = siguientes;
+  }
+  return false;
+}
+
+// La copia de prueba de una planilla, en «Registro › Pruebas de Toldot» (se la reconoce por la marca que lleva en la descripción).
+// Con crear = false no crea nada: contesta null si todavía no hay.
+function copiaDePrueba(registro, original, persona, crear) {
+  const hallada = crear ? buscarOCrearCarpeta(registro, [CARPETA_PRUEBAS]).carpeta : buscarCarpeta(registro, [CARPETA_PRUEBAS]);
+  if (!hallada) return null;
+  const marca = PREFIJO_PRUEBA + original.getId();
+  const it = hallada.getFiles();
+  while (it.hasNext()) {
+    const f = it.next();
+    if (f.getDescription() === marca) return { archivo: f, creada: false };
+  }
+  if (!crear) return null;
+  const copia = original.makeCopy(limpiarNombre("Prueba de Toldot - " + persona + " - " + original.getName(), 150), hallada);
+  copia.setDescription(marca);
+  return { archivo: copia, creada: true };
+}
+
+function vacio(v) {
+  return v === "" || v === null || v === undefined || (typeof v === "string" && !v.trim());
+}
+
+// Una fecha de la planilla (de verdad o escrita a mano) como «AAAA-MM-DD», o "".
+function fechaComoIso(v, zona) {
+  if (Object.prototype.toString.call(v) === "[object Date]") return isNaN(v.getTime()) ? "" : Utilities.formatDate(v, zona, "yyyy-MM-dd");
+  const t = String(v == null ? "" : v).trim();
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(t);
+  if (m) return m[1] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[3]).slice(-2);
+  m = /^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/.exec(t);
+  return m ? m[3] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[1]).slice(-2) : "";
+}
+
+function montoComoNumero(v) {
+  if (typeof v === "number") return v;
+  const n = Number(String(v == null ? "" : v).replace(/[^0-9.\-]/g, ""));
+  return isFinite(n) && String(v).trim() ? n : NaN;
+}
+
+function claveDeFila(fechaIso, monto, concepto) {
+  return fechaIso + "|" + (isNaN(monto) ? "?" : monto.toFixed(2)) + "|" + normalizar(concepto);
+}
+
+// Mira una solapa: dónde está la cabecera, en qué columna va cada cosa, cuál es la última fila con datos (por «Fecha» y «Concepto», no por el
+// largo de la hoja: una columna con fórmulas en filas vacías la alargaría) y qué hay ya cargado.
+// { ok: true, hoja, cabeceraFila, mapa, colToldot, ultima, filaIni, datos, zona, etiquetas } o { ok: false, motivo: «solapa» | «cabecera», … }
+function mirarSolapa(ss, nombre) {
+  const hoja = ss.getSheetByName(nombre);
+  if (!hoja) {
+    const nombres = ss.getSheets().map(function (h) { return h.getName(); }).filter(function (n) { return SOLAPA.test(n); });
+    return { ok: false, motivo: "solapa", solapas: nombres };
+  }
+  const ultimaCol = hoja.getLastColumn(), ultimaFila = hoja.getLastRow();
+  if (ultimaCol < 1 || ultimaFila < 1) return { ok: false, motivo: "cabecera", faltan: CAMPOS.map(function (c) { return c[0]; }) };
+  const tope = Math.min(ultimaFila, 15);
+  const primeras = hoja.getRange(1, 1, tope, ultimaCol).getValues();
+  let cabeceraFila = 0, mapa = null, etiquetas = null, faltan = null;
+  for (let i = 0; i < primeras.length && !cabeceraFila; i++) {
+    const et = primeras[i].map(etiqueta);
+    const m = {};
+    const f = [];
+    CAMPOS.forEach(function (c) {
+      let col = 0;
+      for (let k = 0; k < c[1].length && !col; k++) col = et.indexOf(c[1][k]) + 1;
+      if (col) m[c[0]] = col; else f.push(c[0]);
+    });
+    // Es la cabecera si tiene al menos tres de las columnas conocidas (Fecha, Concepto, Monto…); si le falta alguna, se dice cuál.
+    if (Object.keys(m).length >= 3) { cabeceraFila = i + 1; mapa = m; etiquetas = primeras[i]; faltan = f; }
+  }
+  if (!cabeceraFila) return { ok: false, motivo: "cabecera", faltan: CAMPOS.map(function (c) { return c[0]; }) };
+  if (faltan.length) return { ok: false, motivo: "cabecera", faltan: faltan };
+  const colToldot = etiquetas.map(etiqueta).indexOf(normalizar(ETIQUETA_TOLDOT)) + 1;
+  const filaIni = cabeceraFila + 1;
+  const n = ultimaFila - cabeceraFila;
+  const datos = n > 0 ? hoja.getRange(filaIni, 1, n, ultimaCol).getValues() : [];
+  let ultima = cabeceraFila;
+  for (let k = datos.length - 1; k >= 0; k--) {
+    if (vacio(datos[k][mapa.fecha - 1]) && vacio(datos[k][mapa.concepto - 1])) continue;
+    ultima = filaIni + k;
+    break;
+  }
+  return { ok: true, hoja: hoja, cabeceraFila: cabeceraFila, mapa: mapa, colToldot: colToldot, ultima: ultima, filaIni: filaIni, datos: datos, zona: ss.getSpreadsheetTimeZone(), etiquetas: etiquetas };
+}
+
+// En qué fila empezaría lo nuevo: una fila en blanco después de la última con datos (o la primera de abajo de la cabecera si todavía no hay nada).
+function filaDeInicio(a) {
+  return a.ultima > a.cabeceraFila ? a.ultima + 2 : a.cabeceraFila + 1;
+}
+
+// Qué pasaría con cada fila: «nueva», «toldot» (su ID ya está en la columna oculta) o «parecida» (la planilla ya tiene una con la misma fecha, monto y concepto).
+function estadosDeFilas(a, filas) {
+  const ids = {}, claves = {};
+  a.datos.forEach(function (r) {
+    if (a.colToldot && !vacio(r[a.colToldot - 1])) ids[String(r[a.colToldot - 1]).trim()] = true;
+    if (vacio(r[a.mapa.fecha - 1]) && vacio(r[a.mapa.concepto - 1])) return;
+    claves[claveDeFila(fechaComoIso(r[a.mapa.fecha - 1], a.zona), montoComoNumero(r[a.mapa.monto - 1]), r[a.mapa.concepto - 1])] = true;
+  });
+  return filas.map(function (f) {
+    if (ids[f.id]) return "toldot";
+    return claves[claveDeFila(f.fecha, Number(f.monto), f.concepto)] ? "parecida" : "nueva";
+  });
+}
+
+// Abre la planilla que corresponde a un pedido (la de la persona o, en «prueba», su copia). { ok: true, ss, archivo, nombre, copia } o { ok: false, motivo }
+// En «prueba» y sin crear (planilla_ver) se mira la copia si ya hay, y si no, la original (es lo que se copiaría).
+function abrirPlanilla(registro, p, crear) {
+  const ub = ubicarPlanilla(registro, p);
+  if (!ub.ok) return ub;
+  let archivo = ub.archivo, copia = "no-aplica";
+  if (p.modo === "prueba") {
+    const c = copiaDePrueba(registro, ub.archivo, p.persona[0], crear);
+    if (c) { archivo = c.archivo; copia = c.creada ? "creada" : "existe"; } else copia = "se-crea";
+  }
+  return { ok: true, ss: SpreadsheetApp.openById(archivo.getId()), archivo: archivo, nombre: archivo.getName(), copia: copia };
+}
+
+function abrirRegistro(p) {
+  const idRegistro = PropertiesService.getScriptProperties().getProperty("REGISTRO") || "";
+  if (!ID_DRIVE.test(idRegistro) || p.registro !== idRegistro) return null;
+  try { return { id: idRegistro, carpeta: DriveApp.getFolderById(idRegistro) }; } catch (err) { return null; }
+}
+
+function planillaVer(p) {
+  const reg = abrirRegistro(p);
+  if (!reg) return { ok: false, motivo: "carpeta" };
+  if (p.modo !== "prueba" && p.modo !== "real") return { ok: false, motivo: "pedido" };
+  if (!planillaPedidoValido(p, true) || !Array.isArray(p.filas) || p.filas.length > MAX_FILAS) return { ok: false, motivo: "pedido" };
+  for (let i = 0; i < p.filas.length; i++) if (!filaValida(p.filas[i])) return { ok: false, motivo: "pedido" };
+  try {
+    const ab = abrirPlanilla(reg.carpeta, p, false);
+    if (!ab.ok) return ab;
+    const a = mirarSolapa(ab.ss, p.solapa);
+    if (!a.ok) return a;
+    const hasta = Math.max.apply(null, [1].concat(Object.keys(a.mapa).map(function (k) { return a.mapa[k]; })));
+    return { ok: true, nombre: ab.nombre, copia: ab.copia, cabecera: a.etiquetas.slice(0, hasta).map(function (e) { return String(e == null ? "" : e).trim(); }),
+      columnas: a.mapa, ultima: a.ultima, desde: filaDeInicio(a), estados: estadosDeFilas(a, p.filas) };
+  } catch (err) {
+    return { ok: false, motivo: motivoDeError(err) };
+  }
+}
+
+function planillaCargar(p) {
+  const reg = abrirRegistro(p);
+  if (!reg) return { ok: false, motivo: "carpeta" };
+  if (p.modo !== "prueba" && p.modo !== "real") return { ok: false, motivo: "pedido" };
+  if (!planillaPedidoValido(p, true) || !Array.isArray(p.filas) || !p.filas.length || p.filas.length > MAX_FILAS) return { ok: false, motivo: "pedido" };
+  for (let i = 0; i < p.filas.length; i++) if (!filaValida(p.filas[i])) return { ok: false, motivo: "pedido" };
+
+  const cerrojo = LockService.getScriptLock();
+  if (!cerrojo.tryLock(60000)) return { ok: false, motivo: "ocupado" };
+  try {
+    const ab = abrirPlanilla(reg.carpeta, p, true);
+    if (!ab.ok) return ab;
+    const a = mirarSolapa(ab.ss, p.solapa);
+    if (!a.ok) return a;
+    // Lo que ya está cargado (un reintento después de que Toldot no alcanzó a anotarlo) no se escribe otra vez.
+    const estados = estadosDeFilas(a, p.filas);
+    const nuevas = p.filas.filter(function (f, i) { return estados[i] !== "toldot"; });
+    const saltadas = p.filas.length - nuevas.length;
+    const hoja = a.hoja;
+    if (!nuevas.length) return { ok: true, planilla: ab.archivo.getId(), nombre: ab.nombre, copia: ab.copia, solapa: p.solapa, desde: 0, hasta: 0, n: 0, saltadas: saltadas, escritas: [] };
+
+    const desde = filaDeInicio(a), n = nuevas.length, hasta = desde + n - 1;
+    // Que las celdas de esas filas estén vacías: no se pisa nada (por ejemplo, una fila de totales debajo de los datos).
+    const columnas = Object.keys(a.mapa).map(function (k) { return a.mapa[k]; }).concat(a.colToldot ? [a.colToldot] : []);
+    if (hoja.getMaxRows() >= desde) {
+      const tope = Math.min(hasta, hoja.getMaxRows());
+      for (let i = 0; i < columnas.length; i++) {
+        const celdas = hoja.getRange(desde, columnas[i], tope - desde + 1, 1).getValues();
+        for (let k = 0; k < celdas.length; k++) if (!vacio(celdas[k][0])) return { ok: false, motivo: "ocupado" };
+      }
+    }
+
+    let colToldot = a.colToldot;
+    if (!colToldot) {
+      colToldot = hoja.getLastColumn() + 1;
+      if (hoja.getMaxColumns() < colToldot) hoja.insertColumnsAfter(hoja.getMaxColumns(), colToldot - hoja.getMaxColumns());
+      hoja.getRange(a.cabeceraFila, colToldot).setValue(ETIQUETA_TOLDOT);
+      hoja.hideColumns(colToldot);
+    }
+    if (hoja.getMaxRows() < hasta) hoja.insertRowsAfter(hoja.getMaxRows(), hasta - hoja.getMaxRows());
+    // Que se vean como las de arriba (formato y validaciones de la última fila con datos).
+    if (a.ultima > a.cabeceraFila) {
+      const ancho = Math.max(hoja.getLastColumn(), colToldot);
+      hoja.getRange(a.ultima, 1, 1, ancho).copyTo(hoja.getRange(desde, 1, n, ancho), SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+    }
+    const valor = {
+      fecha: function (f) { return Utilities.parseDate(f.fecha, a.zona, "yyyy-MM-dd"); },
+      concepto: function (f) { return comoTexto(f.concepto); }, actividad: function (f) { return f.actividad; }, tipo: function (f) { return comoTexto(f.tipo); },
+      moneda: function (f) { return comoTexto(f.moneda); }, monto: function (f) { return f.monto; }, forma: function (f) { return comoTexto(f.forma); },
+      quien: function (f) { return comoTexto(f.quien); }, factura: function (f) { return f.factura; }, obs: function (f) { return comoTexto(f.obs); },
+    };
+    CAMPOS.forEach(function (c) {
+      hoja.getRange(desde, a.mapa[c[0]], n, 1).setValues(nuevas.map(function (f) { return [valor[c[0]](f)]; }));
+    });
+    hoja.getRange(desde, colToldot, n, 1).setValues(nuevas.map(function (f) { return [f.id]; }));
+    SpreadsheetApp.flush();
+    return { ok: true, planilla: ab.archivo.getId(), nombre: ab.nombre, copia: ab.copia, solapa: p.solapa, desde: desde, hasta: hasta, n: n, saltadas: saltadas,
+      escritas: nuevas.map(function (f) { return f.id; }) };
+  } catch (err) {
+    return { ok: false, motivo: motivoDeError(err) };
+  } finally {
+    cerrojo.releaseLock();
+  }
+}
+
+// Borra de una planilla (la que Toldot anotó) las filas que cargó, y la fila en blanco que las separaba si queda sola. Solo toca filas con el ID de esos gastos.
+function planillaDeshacer(p) {
+  const reg = abrirRegistro(p);
+  if (!reg) return { ok: false, motivo: "carpeta" };
+  if (typeof p.planilla !== "string" || !ID_DRIVE.test(p.planilla) || typeof p.solapa !== "string" || !SOLAPA.test(p.solapa)) return { ok: false, motivo: "pedido" };
+  if (!Array.isArray(p.ids) || !p.ids.length || p.ids.length > MAX_FILAS) return { ok: false, motivo: "pedido" };
+  const buscados = {};
+  for (let i = 0; i < p.ids.length; i++) { if (typeof p.ids[i] !== "string" || !UUID.test(p.ids[i])) return { ok: false, motivo: "pedido" }; buscados[p.ids[i]] = true; }
+
+  const cerrojo = LockService.getScriptLock();
+  if (!cerrojo.tryLock(60000)) return { ok: false, motivo: "ocupado" };
+  try {
+    let archivo;
+    try { archivo = DriveApp.getFileById(p.planilla); } catch (err) { return { ok: false, motivo: "carpeta" }; }
+    // Solo una planilla de «Registro»: la «Rendición de gastos» de una persona o la copia de prueba que hizo este mismo programita.
+    const esPlanilla = archivo.getMimeType() === SHEETS && (normalizar(archivo.getName()) === NOMBRE_PLANILLA || String(archivo.getDescription()).indexOf(PREFIJO_PRUEBA) === 0);
+    if (!esPlanilla || !estaEnRegistro(archivo, reg.id)) return { ok: false, motivo: "carpeta" };
+    const a = mirarSolapa(SpreadsheetApp.openById(p.planilla), p.solapa);
+    if (!a.ok) return a;
+    if (!a.colToldot) return { ok: true, borradas: 0 };
+
+    const filas = [];   // número de fila de cada gasto cargado por Toldot, de arriba hacia abajo
+    a.datos.forEach(function (r, k) { if (buscados[String(r[a.colToldot - 1]).trim()]) filas.push(a.filaIni + k); });
+    if (!filas.length) return { ok: true, borradas: 0 };
+    const enBlanco = function (fila) {
+      const r = a.datos[fila - a.filaIni];
+      return !r || (vacio(r[a.mapa.fecha - 1]) && vacio(r[a.mapa.concepto - 1]));
+    };
+    // Una tanda de filas seguidas se lleva también la fila en blanco de arriba si, sin ella, quedarían dos en blanco juntas (o una sola al final).
+    const borrar = {};
+    filas.forEach(function (f) { borrar[f] = true; });
+    filas.forEach(function (f) {
+      if (borrar[f - 1] || f - 1 <= a.cabeceraFila || !enBlanco(f - 1)) return;
+      let fin = f;
+      while (borrar[fin + 1]) fin++;
+      if (fin + 1 > a.ultima || enBlanco(fin + 1)) borrar[f - 1] = true;
+    });
+    const lista = Object.keys(borrar).map(Number).sort(function (x, y) { return y - x; });
+    // De abajo hacia arriba, de a tandas: las filas de arriba no se mueven mientras se borran las de abajo.
+    let i = 0;
+    while (i < lista.length) {
+      let j = i;
+      while (j + 1 < lista.length && lista[j + 1] === lista[j] - 1) j++;
+      a.hoja.deleteRows(lista[j], lista[i] - lista[j] + 1);
+      i = j + 1;
+    }
+    SpreadsheetApp.flush();
+    return { ok: true, borradas: filas.length };
+  } catch (err) {
+    return { ok: false, motivo: motivoDeError(err) };
+  } finally {
+    cerrojo.releaseLock();
+  }
+}
+
+// Para cada persona: ¿está su planilla? Sin crear ni escribir nada (para «Planillas encontradas» en Administración).
+function planillaBuscar(p) {
+  const reg = abrirRegistro(p);
+  if (!reg) return { ok: false, motivo: "carpeta" };
+  if (typeof p.anio !== "number" || p.anio % 1 !== 0 || p.anio < 2000 || p.anio > 2100 || !Array.isArray(p.personas) || !p.personas.length || p.personas.length > 100) return { ok: false, motivo: "pedido" };
+  for (let i = 0; i < p.personas.length; i++) if (!planillaPedidoValido({ anio: p.anio, persona: p.personas[i] }, false)) return { ok: false, motivo: "pedido" };
+  try {
+    return { ok: true, resultados: p.personas.map(function (nombres) {
+      const carpeta = carpetaDeLaPersona(reg.carpeta, p.anio, nombres);
+      if (!carpeta) return { estado: "sin-carpeta" };
+      const lista = planillasDe(carpeta);
+      if (!lista.length) return { estado: "falta" };
+      if (lista.length > 1) return { estado: "varias" };
+      try {
+        const solapas = SpreadsheetApp.openById(lista[0].getId()).getSheets().map(function (h) { return h.getName(); }).filter(function (n) { return SOLAPA.test(n); });
+        return { estado: "ok", solapas: solapas };
+      } catch (err) { return { estado: "ilegible" }; }
+    }) };
+  } catch (err) {
+    return { ok: false, motivo: motivoDeError(err) };
+  }
+}
+
 function doPost(e) {
   let p;
   try { p = JSON.parse(e && e.postData && e.postData.contents); } catch (err) { return salida({ ok: false, motivo: "pedido" }); }
@@ -164,6 +576,10 @@ function doPost(e) {
     try { DriveApp.getFolderById(idRegistro); return salida({ ok: true }); } catch (err) { return salida({ ok: false, motivo: "carpeta" }); }
   }
   if (p.accion === "subir") return salida(subir(p));
+  if (p.accion === "planilla_ver") return salida(planillaVer(p));
+  if (p.accion === "planilla_cargar") return salida(planillaCargar(p));
+  if (p.accion === "planilla_deshacer") return salida(planillaDeshacer(p));
+  if (p.accion === "planilla_buscar") return salida(planillaBuscar(p));
   return salida({ ok: false, motivo: "pedido" });
 }
 
