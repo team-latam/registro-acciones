@@ -105,7 +105,7 @@ tocan eventos, comentarios ni la Agenda); se hace por etapas chicas; Drive y el 
    aprobar, cuenta corriente y total rápido. Sin Drive ni Sheet. Las reglas de privacidad ya quedaban armadas:
    abrirlo al equipo era prender `app_config 'preferences' → gastos.abierto`.
 2. Copia a Drive.
-3. Carga al Sheet, con aprobación.
+3. Carga al Sheet, con aprobación (**decidida el 2/12/2026, opción A; maqueta mostrada; sin construir**: ver «Etapa 3» más abajo).
 4. PDF de entrega.
 5. Abrirlo a más personas (**hecho el 19/11**: abierto a todo el equipo, punto 14), y las estadísticas (**diseñadas el
    19/11**, con piloto y plano: ver «Estadísticas, rol Finanzas y análisis»; falta construirlas).
@@ -171,6 +171,41 @@ interruptor**). Después, la primera prueba real: pegar «Registro», mirar «As
 
 **Pendiente de decidir:** cuándo un viaje es «de otra persona» (el nombre «Lugar - Persona» de las carpetas de hoy); por ahora la función lo soporta pero la base manda siempre «propio».
 Y los comprobantes de la cuenta corriente (recibos de adelantos y cambios de moneda), que van en otras rutas del bucket, todavía no se copian.
+
+### Etapa 3, la carga a la planilla (decidida el 2/12/2026, opción A; **maqueta mostrada al usuario; sin construir**)
+
+El 2/12, con la copia a Drive andando (el puente), el usuario preguntó si el sistema también podía cargar la planilla. **Eligió la opción A: la planilla «Rendición de gastos» de cada persona** (la de una solapa por mes,
+la que cada uno ya tiene en su carpeta de «Registro»). Eso **reemplaza** la idea del 18/11 de «todo junto en una sola base con una columna de quién rindió»: el «todo junto» ya lo hace el sistema (filtros y estadísticas);
+la planilla sigue siendo la de cada persona. Y puso dos condiciones: **empezar con una copia de prueba, mostrando las filas exactas antes de escribir**, y pasar a la planilla real solo con su OK. **Solo se toca esa
+planilla: nunca la de sueldos que hay en la misma carpeta** (el programa no la abre; ni siquiera la busca).
+
+**La maqueta** (6 capturas, la app de verdad con gente y montos inventados) mostró estas pantallas:
+1. *Administración › Gastos › «Carga a la planilla»*: un interruptor (apagado de entrada), «Dónde se escribe» (**De prueba** / Real; «Pasar a la real» solo se habilita después de una carga de prueba), «Planillas encontradas»
+   (una fila por persona: «Encontrada» o «Falta», con el motivo) y «Cómo va» (cargadas / aprobadas para cargar). Textos cortos a propósito, como en Brújula.
+2. *Gastos › Rendiciones*: en cada rendición **aprobada** que todavía no se cargó, el aviso «Falta cargar a la planilla» y el botón «Cargar a la planilla…».
+3. **La vista previa «Así se cargaría»**: a qué planilla y a qué solapa (ej. DIC26), después de qué fila (nada de lo que ya está se cambia), la pregunta del viaje que cruza de mes (todo en el mes en que termina / cada gasto
+   en su mes; ya decidido el 18/11: se pregunta en cada viaje), la tabla con las 14 columnas tal como van (una fila en blanco entre viajes), el resumen (filas nuevas, repetidas, total en dólares y en moneda local) y
+   «No se escribe nada hasta que toques el botón». Botón: «Cargar en la copia de prueba».
+4. *Después de cargar*: filas escritas y su rango, «Abrir la copia de prueba», y **«Deshacer esta carga»**, que borra solo esas filas.
+5. La vista previa en el celular (una tarjeta por fila, en vez de la tabla).
+
+**Cómo se llenaría cada columna** (ya está resuelto casi todo en `filaDePlanilla`, lo que arma la planilla del PDF de entrega): Actividad entre las cuatro (Congreso → Seminario; Virtual y Otro → Rutina); monto rendido en
+dólares (si no, en la moneda del comprobante; el peso mexicano «MX»); «Quién pagó» = el nombre de quien rinde, «Organización» o el de la otra persona; en «Observaciones» la tarjeta («Tarjeta terminada en N»),
+«Gasto en AR $ 150.000.-» y lo que escribió la persona, cada uno en su renglón. Los viajes van como bloques de filas separados por una fila en blanco.
+
+**Cómo se haría por dentro (propuesto):** la cuenta de servicio de Gastos **no puede crear la copia de prueba** (no puede crear archivos en «Mi unidad», el mismo límite que mostró la primera copia a Drive), así que lo
+mismo que hizo el puente con los comprobantes: **sumarle al puente (Apps Script, que corre como la cuenta dueña de «Registro»)** buscar la planilla de la persona, hacer la copia de prueba en una carpeta aparte dentro de
+«Registro» y escribir ahí (y, solo con el OK, en la real). Una sola vez por gasto (cada fila lleva una marca con el id del gasto, para no repetir y para poder deshacer); antes de escribir, el puente vuelve a mirar la
+planilla (por si alguien la editó) y se detiene si no la reconoce (solapa que no está, columnas movidas).
+
+**Lo que el usuario tiene que confirmar antes de construir** (se le preguntó junto con la maqueta):
+- «Cuenta»: en las filas de enero–julio dice «Empleados» en todas; ¿se carga siempre «Empleados»?
+- «Procesado»: ¿se deja vacía (la completa otra persona)?
+- «Cotización» y «Subtotal ARS»: ¿son fórmulas de la planilla (copiarlas de la fila de arriba) o hay que escribir los valores? Hay que mirar una planilla de verdad.
+- La marca con el id del gasto: una columna al final, oculta (sugerido), o un campo de la fila que la planilla no use.
+- Dónde vive la copia de prueba (sugerido: una carpeta «Pruebas de Toldot» dentro de «Registro») y quién la borra.
+
+**Sin datos de verdad en el repo:** ni el ID de la planilla, ni los de las carpetas, ni nombres o tarjetas de las personas (la maqueta usó gente y montos inventados; las capturas no se guardan acá).
 
 ### Viajes con varios destinos (28/11/2026; **llegó a `main` la noche del 28/11/2026**, junto con la etapa 2: ver el aviso de arriba, auditoría K7)
 
@@ -962,7 +997,7 @@ los 45 textos largos del módulo (18/11), la propuesta:
     y no entra en ninguna cuenta corriente (ya está en la app desde el 18/11).
   - **Un gasto, una actividad** (decidido el 18/11): no se reparte un gasto entre dos. Es como ya funciona el
     sistema (cada gasto va en una sola rendición).
-  - **Todo junto, y sobre eso filtrar** (decidido el 18/11): el usuario hoy lleva su Sheet por separado, pero
+  - **Todo junto, y sobre eso filtrar** (decidido el 18/11; **el 2/12 el usuario eligió cargar la planilla de cada persona, no una sola: ver «Etapa 3»**): el usuario hoy lleva su Sheet por separado, pero
     prefiere que esté todo junto, como una base, y filtrar. En el sistema ya es así; al cargar el Sheet (etapa 3)
     la idea es lo mismo: todos juntos, con una columna de quién rindió, para filtrar por persona, mes o
     actividad. El formato exacto se ve al llegar ahí, con capturas.

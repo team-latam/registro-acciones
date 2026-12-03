@@ -89,6 +89,10 @@ anotó que no hay anotado el OK del usuario para subirlas y, preguntado, dijo qu
 en esa cuenta, `supabase/functions/_puente_gastos/`): hasta que el usuario lo instale (`LEEME.md` de esa carpeta: pegar el script, ejecutar `preparar` —inventa la clave y encuentra «Registro» solo—, publicarlo, dos secretos en GitHub y correr «Funciones de Supabase»),
 la copia a Drive no podía subir archivos. **Instalado y andando desde el 2/12/2026** (9 comprobantes copiados de verdad); si algo no anda: «Si algo no anda» en ese `LEEME.md`. Los comprobantes siguen guardados en Toldot, nada se pierde.
 
+**La carga a la planilla (etapa 3), decidida el 2/12/2026, sin construir.** El usuario eligió la opción A: la planilla «Rendición de gastos» de cada persona, empezando con una copia de prueba y mostrando las filas exactas
+antes de escribir; la planilla de sueldos de esa carpeta no se toca. Se le mostró una maqueta (6 capturas, datos inventados). Falta que confirme cinco detalles de las columnas y de dónde va la copia de prueba; qué se
+propuso y cuáles son, en la sección «Etapa 3» de `docs/rendicion-gastos/README.md`. Cuando se construya va como todo Gastos: rama, capturas y OK antes de `main`.
+
 **Lo que tiene que hacer el usuario para que Drive empiece a copiar:** (1) pegar el link de la carpeta «Registro» en Administración › Gastos › Copia a Drive y tocar «Comprobar»; (2) mirar «Así se copiaría» con
 gastos de verdad; (3) prender el interruptor (viene apagado; con él apagado no se copia nada). La llave de la cuenta de Gastos (`GOOGLE_CUENTA_GASTOS`) ya se cargó el 28/11. **Conviene hacerlo recién cuando K1 esté
 en `main`**: el botón «Reintentar» para los comprobantes que quedan en «Sin copiar» (decisión D30 de `docs/AUDITORIA.md`) está hecho y probado en la rama, y espera el OK del usuario con capturas.
