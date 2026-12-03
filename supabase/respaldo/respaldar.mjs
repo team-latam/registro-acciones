@@ -46,6 +46,8 @@ export const TABLAS = {
   // La copia de los comprobantes de Gastos a Drive (31-gastos-drive.sql, 28/11/2026): el interruptor con la carpeta «Registro», y cómo va la copia
   // de cada gasto (que apunta a su gasto: va después de `gastos`).
   gastos_drive_ajustes: "una", gastos_drive: "gasto_id",
+  // La carga a la planilla (33-gastos-planilla.sql, 3/12/2026): el interruptor con el modo, cada carga hecha (apunta a su rendición) y qué gastos entraron en cada una.
+  gastos_planilla_ajustes: "una", gastos_planilla_cargas: "id", gastos_planilla_filas: "id",
 };
 // Las que a propósito NO van en la copia: anotaciones de qué correo ya
 // salió (17-avisos-por-correo.sql), que solo lee la llave de servicio.

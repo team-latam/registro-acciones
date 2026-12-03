@@ -198,12 +198,11 @@ mismo que hizo el puente con los comprobantes: **sumarle al puente (Apps Script,
 «Registro» y escribir ahí (y, solo con el OK, en la real). Una sola vez por gasto (cada fila lleva una marca con el id del gasto, para no repetir y para poder deshacer); antes de escribir, el puente vuelve a mirar la
 planilla (por si alguien la editó) y se detiene si no la reconoce (solapa que no está, columnas movidas).
 
-**Lo que el usuario tiene que confirmar antes de construir** (se le preguntó junto con la maqueta):
-- «Cuenta»: en las filas de enero–julio dice «Empleados» en todas; ¿se carga siempre «Empleados»?
-- «Procesado»: ¿se deja vacía (la completa otra persona)?
-- «Cotización» y «Subtotal ARS»: ¿son fórmulas de la planilla (copiarlas de la fila de arriba) o hay que escribir los valores? Hay que mirar una planilla de verdad.
-- La marca con el id del gasto: una columna al final, oculta (sugerido), o un campo de la fila que la planilla no use.
-- Dónde vive la copia de prueba (sugerido: una carpeta «Pruebas de Toldot» dentro de «Registro») y quién la borra.
+**Lo que el usuario contestó el 3/12/2026** (a lo que se le preguntó junto con la maqueta; con esto se pasa a construir, en la rama):
+- **«Cuenta», «Cotización» y «Subtotal ARS»: vacías.** No se escribe nada en esas celdas. «Procesado» no la contestó: se deja vacía, igual que las otras tres (si no, que avise). La maqueta las mostraba como «Empleados» y «la planilla la completa»: ya no.
+- **Una columna al final, oculta, con el id del gasto** (así no se repite una fila y «Deshacer» borra solo lo que Toldot cargó). OK.
+- **La copia de prueba va en una carpeta «Pruebas de Toldot» dentro de «Registro».** OK.
+- Por eso la «última fila con datos» se busca en «Fecha» y «Concepto», no por el largo de la hoja (una columna con fórmulas en filas vacías la alargaría).
 
 **Sin datos de verdad en el repo:** ni el ID de la planilla, ni los de las carpetas, ni nombres o tarjetas de las personas (la maqueta usó gente y montos inventados; las capturas no se guardan acá).
 

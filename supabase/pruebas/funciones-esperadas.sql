@@ -22,6 +22,7 @@ insert into esperadas values
   ('es_admin_rol()',                        true, true),
   ('puede_gestionar_brujula()',             true, true),   -- Brújula (30-brujula.sql, 23/11/2026): admin fijo o de rol; solo un sí o un no sobre quien llama
   ('puede_gestionar_gastos_drive()',        false, true),  -- Gastos, copia a Drive (31-gastos-drive.sql, 28/11/2026): admin fijo o de rol; solo un sí o un no sobre quien llama
+  ('puede_gestionar_gastos_planilla()',     false, true),  -- Gastos, carga a la planilla (33-gastos-planilla.sql, 3/12/2026): admin fijo o de rol; solo un sí o un no sobre quien llama
   ('es_finanzas()',                         true, true),   -- Finanzas (19/11/2026): solo devuelve si quien llama tiene ese rol
   ('es_gestor_gastos()',                    true, true),   -- admin fijo, admin por rol o Finanzas: solo un sí o un no
   ('puede_escribir()',                      true, true),
@@ -102,6 +103,10 @@ insert into esperadas values
   ('gastos_drive_por_copiar(integer, boolean)', false, true),  -- los ids de los gastos propios (o, un gestor, de todos) que faltan copiar; hasta 50; lo cargado antes de prender solo con «lo anterior»
   ('gastos_drive_con_error(integer)', false, true),  -- los ids de los gastos con la copia en «error» (solo un admin): para el botón «Reintentar»; hasta 50
   ('gastos_drive_puede(text)',               false, true),  -- solo dice si quien llama puede ver los gastos de esa persona (lo mismo que las políticas de gastos)
+  ('gastos_planilla_destino(uuid)',         false, true),  -- solo un admin; contesta null si no lo es o la rendición no existe; lee los ID de la carpeta «Registro» y de los gastos de una rendición aprobada
+  ('gastos_planilla_personas()',             false, true),  -- solo un admin; contesta null si no lo es; las personas con rendiciones y los nombres con los que se busca su carpeta
+  ('gastos_planilla_anotar(uuid, text, text, text, integer, integer, uuid[])', false, true),  -- solo un admin: anota una carga a la planilla (comprueba la carga prendida, el modo, la rendición y cada gasto); es lo único que escribe cargas y filas
+  ('gastos_planilla_deshecha(uuid)',         false, true),  -- solo un admin: anota que una carga se deshizo
   ('gastos_importar(uuid, jsonb, jsonb)',    false, true),  -- solo un admin; el importador de gastos históricos
   ('gastos_importar_deshacer(uuid)',         false, true),  -- solo un admin; deshace una tanda importada
   ('gastos_movimiento_confirmar(uuid)',     false, true),  -- admin
