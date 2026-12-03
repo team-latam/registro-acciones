@@ -1200,10 +1200,10 @@
   .gx-vnombre-abrir{ align-self:flex-start; }
   .gx-modal-viaje{ max-width:540px; }
   /* Cargar a la planilla (etapa 3): las filas a la vista antes de escribir. En la compu, una tabla con las columnas de la planilla; en el celular, una tarjeta por fila. */
-  .gx-modal-planilla{ max-width:1040px; }
-  #planillaBody{ display:flex; flex-direction:column; min-height:0; flex:1 1 auto; }
-  #planillaBody > :not(.gx-pl-cuerpo){ flex:none; }
-  #planillaBody h2 .gx-chip{ vertical-align:middle; margin-inline-start:6px; }
+  .modal.gx-modal-planilla{ max-width:min(1280px, calc(100vw - 24px)); max-height:min(900px, 92vh); }   /* ancha: las 14 columnas de la planilla tienen que verse enteras, sin esconder ninguna a la derecha */
+  #cargaPlanillaBody{ display:flex; flex-direction:column; min-height:0; flex:1 1 auto; }
+  #cargaPlanillaBody > :not(.gx-pl-cuerpo){ flex:none; }
+  #cargaPlanillaBody h2 .gx-chip{ vertical-align:middle; margin-inline-start:6px; }
   .gx-pl-cuerpo{ flex:1 1 auto; min-height:0; overflow:auto; overscroll-behavior:contain; display:flex; flex-direction:column; gap:12px; margin:10px -8px 14px; padding:2px 8px; }
   .gx-pl-cuerpo > *{ flex:none; }
   .gx-pl-como{ border:0; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; min-width:0; }
@@ -1212,9 +1212,10 @@
   .gx-pl-tit small{ font-weight:400; color:var(--text-muted); font-size:12.5px; margin-inline-start:6px; }
   .gx-pl-tabla{ overflow-x:auto; border:1px solid var(--border); border-radius:var(--radius-sm); }
   .gx-pl-tabla table{ border-collapse:collapse; width:100%; font-size:12.5px; }
-  .gx-pl-tabla th, .gx-pl-tabla td{ padding:6px 8px; border-bottom:1px solid var(--border); text-align:start; vertical-align:top; }
+  .gx-pl-tabla th, .gx-pl-tabla td{ padding:6px 6px; border-bottom:1px solid var(--border); text-align:start; vertical-align:top; }
   .gx-pl-tabla th{ background:var(--surface-alt); font-weight:800; white-space:nowrap; }
-  .gx-pl-tabla td{ white-space:pre-line; overflow-wrap:anywhere; }
+  .gx-pl-tabla td{ white-space:pre-line; overflow-wrap:break-word; max-width:300px; }
+  .gx-pl-tabla td.c{ white-space:nowrap; }   /* lo corto (fecha, tipo, moneda, forma de pago) no se parte en letras sueltas */
   .gx-pl-tabla td.n{ text-align:end; font-variant-numeric:tabular-nums; white-space:nowrap; }
   .gx-pl-tabla td.est{ white-space:nowrap; }
   .gx-pl-tabla tr:last-child td{ border-bottom:0; }
@@ -1234,6 +1235,7 @@
     .gx-pl-tabla td::before{ content:attr(data-th); flex:none; width:7.5em; color:var(--text-muted); font-weight:700; }
     .gx-pl-tabla td.est::before{ content:none; }
     .gx-pl-tabla td.vacio{ display:none; }
+    .gx-pl-tabla td.n{ text-align:start; }   /* la etiqueta «Monto» no se corre a la derecha con el número */
     .gx-pl-tabla tr.ya td:not(.est){ opacity:.55; }
   }
   /* «Subir comprobantes» en Android: una hoja que sube desde abajo (el selector de archivos de Android no ofrece la cámara si acepta PDF). Más específico que .modal
@@ -5674,9 +5676,9 @@
   </div>
 </div>
 <!-- Cargar una rendición a la planilla «Rendición de gastos» (33-gastos-planilla.sql): las filas a la vista antes de escribir. -->
-<div class="modal-overlay" id="planillaOverlay" hidden>
-  <div class="modal modal-wrap gx-modal-planilla" role="dialog" aria-modal="true" aria-labelledby="planillaTitle">
-    <div id="planillaBody"></div>
+<div class="modal-overlay" id="cargaPlanillaOverlay" hidden>
+  <div class="modal modal-wrap gx-modal-planilla" role="dialog" aria-modal="true" aria-labelledby="cargaPlanillaTitle">
+    <div id="cargaPlanillaBody"></div>
   </div>
 </div>
 <!-- «Subir comprobantes» en un celular o tablet que no es de Apple (29/11/2026): la hoja con foto / fotos / archivos y PDF. En iPhone y iPad no hace falta:
@@ -26234,7 +26236,7 @@ const DRIVE_ACCIONES = {
    Textos cortos a propósito (docs/rendicion-gastos/README.md, «Etapa 3»). */
 function gastosPlanillaNuevo(){ return { ajustes: null, cargas: [], cargado: false, cargando: false, guardando: false, busqueda: null, buscando: false, aviso: "", deshaciendo: "", ventana: null }; }
 let gastosPlanilla = gastosPlanillaNuevo();
-const planillaOverlay = document.getElementById("planillaOverlay"), planillaBody = document.getElementById("planillaBody");
+const planillaOverlay = document.getElementById("cargaPlanillaOverlay"), planillaBody = document.getElementById("cargaPlanillaBody");
 let planillaReturnFocus = null;
 const urlDePlanilla = id => `https://docs.google.com/spreadsheets/d/${encodeURIComponent(id)}/edit`;
 const esUrlDePlanilla = u => /^https:\/\/docs\.google\.com\/spreadsheets\/d\/[A-Za-z0-9_-]+\/edit$/.test(String(u || ""));
@@ -26401,17 +26403,17 @@ const PLANILLA_ACCIONES = {
     catch(err){ console.error("No se pudo buscar las planillas:", err); G.busqueda = { listo: false, motivo: problemaDeErrorDePlanilla(err).motivo }; }
     G.buscando = false; render();
   },
-  "planilla-abrir": async (el) => abrirPlanilla(el.dataset.id, el),
-  "planilla-cerrar": async () => cerrarPlanilla(),
-  "planilla-como": async el => {
+  "cp-abrir": async (el) => abrirPlanilla(el.dataset.id, el),
+  "cp-cerrar": async () => cerrarPlanilla(),
+  "cp-como": async el => {
     const W = gastosPlanilla.ventana; if(!W || W.escribiendo || W.hechas) return;
     const como = el.dataset.como === "cada" ? "cada" : "fin";
     if(W.como === como) return;
     W.como = como; await pedirVistaDePlanilla();
     const x = planillaBody.querySelector(`[data-como="${como}"]`); if(x) x.focus();
   },
-  "planilla-cargar": async () => cargarAPlanilla(),
-  "planilla-deshacer": async el => deshacerCargaDePlanilla(el.dataset.id),
+  "cp-cargar": async () => cargarAPlanilla(),
+  "cp-deshacer": async el => deshacerCargaDePlanilla(el.dataset.id),
 };
 
 /* ----- En la rendición: la barra y las cargas hechas ----- */
@@ -26424,13 +26426,13 @@ function renderCargaHecha(c, opciones = {}){
   const deshaciendo = gastosPlanilla.deshaciendo === c.id;
   return `<div class="gx-pl-carga"><span class="gx-pl-carga-txt" dir="auto">✓ ${esc(textoDeCarga(c))}</span>
     <span class="gx-pl-carga-acc">${esUrlDePlanilla(c.url) ? `<a class="gx-link" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${c.modo === "real" ? t("Abrir la planilla","Open the spreadsheet","Abrir a planilha","פתיחת הגיליון") : t("Abrir la copia de prueba","Open the test copy","Abrir a cópia de teste","פתיחת העתק הניסיון")}</a>` : ""}
-      <button type="button" class="gx-link gx-lquitar" data-action="planilla-deshacer" data-id="${esc(c.id)}" ${deshaciendo || opciones.sinDeshacer ? "disabled" : ""}>${deshaciendo ? t("Deshaciendo…","Undoing…","Desfazendo…","מבטל…") : t("Deshacer esta carga","Undo this load","Desfazer esta carga","ביטול הטעינה הזו")}</button></span></div>`;
+      <button type="button" class="gx-link gx-lquitar" data-action="cp-deshacer" data-id="${esc(c.id)}" ${deshaciendo || opciones.sinDeshacer ? "disabled" : ""}>${deshaciendo ? t("Deshaciendo…","Undoing…","Desfazendo…","מבטל…") : t("Deshacer esta carga","Undo this load","Desfazer esta carga","ביטול הטעינה הזו")}</button></span></div>`;
 }
 function renderPlanillaDeRendicion(r){
   if(!isAdmin() || !gastosPlanilla.ajustes || r.estado !== "aprobada" || r.historica) return "";
   const vivas = cargasVivasDe(r.id), puede = puedeCargarAPlanilla(r);
   if(!puede && !vivas.length) return "";
-  const persona = esc(nombreDePersona(r.autor)), boton = clase => puede ? `<button type="button" class="${clase}" data-action="planilla-abrir" data-id="${esc(r.id)}">${t("Cargar a la planilla…","Load to the spreadsheet…","Carregar na planilha…","טעינה לגיליון…")}</button>` : "";
+  const persona = esc(nombreDePersona(r.autor)), boton = clase => puede ? `<button type="button" class="${clase}" data-action="cp-abrir" data-id="${esc(r.id)}">${t("Cargar a la planilla…","Load to the spreadsheet…","Carregar na planilha…","טעינה לגיליון…")}</button>` : "";
   const barra = !puede ? ""
     : faltaCargarAPlanilla(r) ? barraDePaso("aviso", t("Falta cargar a la planilla","Not yet loaded to the spreadsheet","Falta carregar na planilha","עוד לא נטען לגיליון"), t("Va a la planilla «Rendición de gastos» de {p}.","It goes to {p}'s “Rendición de gastos” spreadsheet.","Vai para a planilha «Rendición de gastos» de {p}.","זה הולך לגיליון «Rendición de gastos» של {p}.",{ p: persona }), boton("btn-primary"))
     : cargadaEnPlanilla(r) ? ""
@@ -26456,7 +26458,7 @@ function cerrarPlanilla(sinFoco){
   gastosPlanilla.ventana = null;
   const rf = planillaReturnFocus; planillaReturnFocus = null;
   if(sinFoco) return;
-  const x = (rf && rf.isConnected && rf) || document.querySelector('.gastos-view [data-action="planilla-abrir"]') || document.querySelector(".gastos-view .gx-volver");
+  const x = (rf && rf.isConnected && rf) || document.querySelector('.gastos-view [data-action="cp-abrir"]') || document.querySelector(".gastos-view .gx-volver");
   if(x) enfocarComo(x, rf);
 }
 // Pregunta qué se cargaría (la función mira la planilla y NO escribe). Si mientras tanto se cambió la pregunta o se cerró la ventana, esta respuesta ya no vale.
@@ -26520,7 +26522,7 @@ function renderGrupoDePlanilla(g){
   const encabezado = g.cabecera.map(c => `<th scope="col">${esc(c)}</th>`).join("");
   const filas = g.filas.map(f => {
     const [txt, cls] = nombreDeEstadoDeFila(f.estado), expl = explicacionDeEstadoDeFila(f.estado);
-    const celdas = f.celdas.map((c, i) => `<td data-th="${esc(g.cabecera[i] || "")}" class="${c === "" ? "vacio" : /^-?[\d,]+\.\d\d$/.test(c) ? "n" : ""}">${esc(c)}</td>`).join("");
+    const celdas = f.celdas.map((c, i) => `<td data-th="${esc(g.cabecera[i] || "")}" class="${c === "" ? "vacio" : /^-?[\d,]+\.\d\d$/.test(c) ? "n" : c.length <= 16 && !/\s/.test(c) ? "c" : ""}">${esc(c)}</td>`).join("");
     return `<tr class="${f.estado === "nueva" ? "" : "ya"}"><td class="est" data-th="${esc(t("Estado","Status","Estado","סטטוס"))}"><span class="gx-chip gx-${cls}"${expl ? ` title="${esc(expl)}"` : ""}>${esc(txt)}</span></td>${celdas}</tr>`;
   }).join("");
   return `<div class="gx-pl-grupo"><h3 class="admin-h3 gx-pl-tit">${t("Solapa {s}","Tab {s}","Aba {s}","לשונית {s}",{ s: esc(g.solapa) })} <small>${esc(g.copia === "se-crea" || g.copia === "existe" ? t("copia de prueba de «{n}»","test copy of “{n}”","cópia de teste de «{n}»","העתק ניסיון של «{n}»",{ n: g.planilla }) : g.planilla)} · ${t("seguiría en la fila {n}","it would continue at row {n}","continuaria na linha {n}","יימשך בשורה {n}",{ n: g.desde })}</small></h3>
@@ -26559,7 +26561,7 @@ function renderPlanilla(){
     if(v.antes) cuerpo.push(`<p class="gx-vnota" role="note">${t("Se aprobó antes de prender la carga: puede que ya esté en la planilla. Las filas que ya están no se escriben.","It was approved before loading was turned on: it may already be in the spreadsheet. Rows already there aren't written.","Foi aprovada antes de ligar a carga: pode já estar na planilha. As linhas que já estão não são escritas.","אושר לפני שהטעינה הודלקה: ייתכן שכבר בגיליון. שורות שכבר קיימות לא נכתבות.")}</p>`);
     if(v.opciones && v.opciones.cruza){
       const solo = l => l.map(x => `${x.solapa}: ${x.n}`).join(", ");
-      const radio = (como, texto) => `<label class="gx-vopt${v.como === como ? " on" : ""}"><input type="radio" name="planillaComo" data-action="planilla-como" data-como="${como}"${v.como === como ? " checked" : ""}${W.cargando || W.escribiendo ? " disabled" : ""}><span><b>${texto}</b></span></label>`;
+      const radio = (como, texto) => `<label class="gx-vopt${v.como === como ? " on" : ""}"><input type="radio" name="planillaComo" data-action="cp-como" data-como="${como}"${v.como === como ? " checked" : ""}${W.cargando || W.escribiendo ? " disabled" : ""}><span><b>${texto}</b></span></label>`;
       cuerpo.push(`<fieldset class="gx-pl-como"><legend>${t("El viaje cruza de mes. ¿Dónde se cargan?","The trip crosses months. Where do they go?","A viagem atravessa meses. Onde carregar?","הנסיעה חוצה חודשים. איפה לטעון?")}</legend>
         ${radio("fin", esc(t("Todo en {s} (el mes en que termina)","All in {s} (the month it ends)","Tudo em {s} (o mês em que termina)","הכול ב-{s} (החודש שבו היא מסתיימת)",{ s: v.opciones.fin.map(x => x.solapa).join(", ") })))}
         ${radio("cada", esc(t("Cada gasto en su mes ({l})","Each expense in its month ({l})","Cada despesa no seu mês ({l})","כל הוצאה בחודש שלה ({l})",{ l: solo(v.opciones.cada) })))}</fieldset>`);
@@ -26572,11 +26574,11 @@ function renderPlanilla(){
   }
   const puedeCargar = !!(v && !hechas && v.activo && v.resumen && v.resumen.nuevas && !W.escribiendo && !W.cargando);
   const etiqueta = W.escribiendo ? t("Cargando…","Loading…","Carregando…","טוען…") : modo === "real" ? t("Cargar en la planilla","Load into the spreadsheet","Carregar na planilha","טעינה לגיליון") : t("Cargar en la copia de prueba","Load into the test copy","Carregar na cópia de teste","טעינה להעתק הניסיון");
-  planillaBody.innerHTML = `<button type="button" class="close" data-action="planilla-cerrar" aria-label="${esc(t("Cerrar","Close","Fechar","סגירה"))}">✕</button>
-    <h2 id="planillaTitle" class="admin-h2">${t("Cargar a la planilla","Load to the spreadsheet","Carregar na planilha","טעינה לגיליון")} ${chipModo}</h2>
+  planillaBody.innerHTML = `<button type="button" class="close" data-action="cp-cerrar" aria-label="${esc(t("Cerrar","Close","Fechar","סגירה"))}">✕</button>
+    <h2 id="cargaPlanillaTitle" class="admin-h2">${t("Cargar a la planilla","Load to the spreadsheet","Carregar na planilha","טעינה לגיליון")} ${chipModo}</h2>
     <p class="setting-sub"><span dir="auto">${esc(persona)} · ${esc(tituloRendicion(r))}</span></p>
-    <div class="gx-pl-cuerpo" id="planillaCuerpo">${cuerpo.join("")}</div>
-    <div class="gx-acciones gx-acciones-chicas"><button type="button" class="btn-secondary" data-action="planilla-cerrar">${hechas ? t("Cerrar","Close","Fechar","סגירה") : t("Cancelar","Cancel","Cancelar","ביטול")}</button>${hechas ? "" : `<button type="button" class="btn-primary" data-action="planilla-cargar"${puedeCargar ? "" : " disabled"}>${esc(etiqueta)}</button>`}</div>`;
+    <div class="gx-pl-cuerpo" id="cargaPlanillaCuerpo">${cuerpo.join("")}</div>
+    <div class="gx-acciones gx-acciones-chicas"><button type="button" class="btn-secondary" data-action="cp-cerrar">${hechas ? t("Cerrar","Close","Fechar","סגירה") : t("Cancelar","Cancel","Cancelar","ביטול")}</button>${hechas ? "" : `<button type="button" class="btn-primary" data-action="cp-cargar"${puedeCargar ? "" : " disabled"}>${esc(etiqueta)}</button>`}</div>`;
   if(dentro || foco){
     const x = foco ? planillaBody.querySelector(foco) : null;
     if(x && !x.disabled){ W.foco = ""; enfocarComo(x, activo); }

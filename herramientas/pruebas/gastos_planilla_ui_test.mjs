@@ -89,8 +89,8 @@ const abrirRendicion = async p => {
 const abrirAdmin = async p => { await irAdmin(p); await admin(p, "preferencias", "gastos"); await p.waitForSelector("#viewRoot .settings-card"); await hasta(p, () => !!document.querySelector("#viewRoot .settings-card-title")); await p.waitForTimeout(500); };
 const titulos = p => textoDe(p, "#viewRoot .settings-card-title");
 const ajustesEnBase = p => p.evaluate(() => { const a = window.__sb.tablas.gastos_planilla_ajustes[0]; return { activo: a.activo, modo: a.modo }; });
-const abrirVentana = async p => { await p.click('[data-action="planilla-abrir"]'); await p.waitForSelector("#planillaOverlay:not([hidden])"); await hasta(p, () => !document.querySelector("#planillaCuerpo").textContent.includes("Mirando la planilla")); await p.waitForTimeout(150); };
-const resumenFilas = p => p.evaluate(() => [...document.querySelectorAll("#planillaOverlay .gx-pl-tabla tbody tr")].map(tr => [...tr.querySelectorAll("td")].map(td => td.textContent.trim())));
+const abrirVentana = async p => { await p.click('[data-action="cp-abrir"]'); await p.waitForSelector("#cargaPlanillaOverlay:not([hidden])"); await hasta(p, () => !document.querySelector("#cargaPlanillaCuerpo").textContent.includes("Mirando la planilla")); await p.waitForTimeout(150); };
+const resumenFilas = p => p.evaluate(() => [...document.querySelectorAll("#cargaPlanillaOverlay .gx-pl-tabla tbody tr")].map(tr => [...tr.querySelectorAll("td")].map(td => td.textContent.trim())));
 
 
 const rpcsDeLaPlanilla = p => p.evaluate(() => window.__sb.escrituras.filter(e => /^gastos_planilla/.test(e[1])).map(e => [e[0], e[1], e[2]]));
@@ -180,7 +180,7 @@ const rpcsDeLaPlanilla = p => p.evaluate(() => window.__sb.escrituras.filter(e =
   await irGastos(p);
   await p.click('[data-action="gastos-seccion"][data-key="rendiciones"]').catch(() => {}); await p.waitForTimeout(250);
   const abrir = await p.$('[data-action="gastos-abrir-rendicion"][data-id="ren_pl"]'); if(abrir){ await abrir.click(); await p.waitForTimeout(300); }
-  eq("en la rendición aprobada, quien no es admin no ve «Cargar a la planilla»", await p.evaluate(() => [!!document.querySelector('[data-action="planilla-abrir"]'), !!document.querySelector(".gx-planilla"), document.body.innerText.includes("Falta cargar a la planilla")]), [false, false, false]);
+  eq("en la rendición aprobada, quien no es admin no ve «Cargar a la planilla»", await p.evaluate(() => [!!document.querySelector('[data-action="cp-abrir"]'), !!document.querySelector(".gx-planilla"), document.body.innerText.includes("Falta cargar a la planilla")]), [false, false, false]);
   eq("ni lee las tablas de la carga a la planilla ni llama a la función", [await p.evaluate(() => (window.__sb.consultas || []).filter(t => /^gastos_planilla/.test(t))), llamadas], [[], []]);
   eq("sin errores de página", errores, []);
   await p.close();
@@ -200,16 +200,16 @@ const rpcsDeLaPlanilla = p => p.evaluate(() => window.__sb.escrituras.filter(e =
     await irGastos(p); await p.click('[data-action="gastos-seccion"][data-key="aprobar"]'); await p.waitForTimeout(250);
     const chipTarjeta = await p.evaluate(() => [...document.querySelectorAll('[data-action="gastos-abrir-rendicion"][data-id="ren_pl"] .gx-aviso')].some(e => /Falta cargar a la planilla/.test(e.textContent)));
     await p.click('[data-action="gastos-abrir-rendicion"][data-id="ren_pl"]'); await p.waitForTimeout(300);
-    const [barra, chipBarra, boton] = await p.evaluate(() => [!!document.querySelector(".gx-planilla .gx-paso"), !!document.querySelector(".gx-planilla .gx-paso-aviso"), !!document.querySelector('.gx-planilla [data-action="planilla-abrir"]')]);
+    const [barra, chipBarra, boton] = await p.evaluate(() => [!!document.querySelector(".gx-planilla .gx-paso"), !!document.querySelector(".gx-planilla .gx-paso-aviso"), !!document.querySelector('.gx-planilla [data-action="cp-abrir"]')]);
     eq(nombre, [barra, chipBarra && chipTarjeta ? true : (chipBarra || chipTarjeta ? "a medias" : false), boton], [esperado[0], esperado[1], esperado[2]]);
     await p.close();
   }
   // Histórica o sin gastos aprobados: no se ofrece.
   { const { p } = await mundo(base({ aj: { activo: true, activo_desde: hace(20) }, rend: { historica: true } })); await abrirRendicion(p);
-    eq("una rendición histórica (ya salió de la planilla) no se ofrece", await p.evaluate(() => [!!document.querySelector('[data-action="planilla-abrir"]'), !!document.querySelector(".gx-planilla")]), [false, false]); await p.close(); }
+    eq("una rendición histórica (ya salió de la planilla) no se ofrece", await p.evaluate(() => [!!document.querySelector('[data-action="cp-abrir"]'), !!document.querySelector(".gx-planilla")]), [false, false]); await p.close(); }
   { const { p } = await mundo(base({ aj: { activo: true, activo_desde: hace(20) }, rend: { estado: "enviada", aprobada_el: null, aprobada_por: null }, gastos: [gasto("pl1", { estado: "enviado" })] })); await irGastos(p);
     await p.click('[data-action="gastos-seccion"][data-key="aprobar"]'); await p.waitForTimeout(250); await p.click('[data-action="gastos-abrir-rendicion"][data-id="ren_pl"]'); await p.waitForTimeout(300);
-    eq("una rendición que todavía no está aprobada no se ofrece", await p.evaluate(() => !!document.querySelector('[data-action="planilla-abrir"]')), false); await p.close(); }
+    eq("una rendición que todavía no está aprobada no se ofrece", await p.evaluate(() => !!document.querySelector('[data-action="cp-abrir"]')), false); await p.close(); }
 }
 
 /* ---------- La ventana: las filas a la vista, y recién después se escribe ---------- */
@@ -226,32 +226,33 @@ const FILAS_ESPERADAS = [
   eq("abrir la ventana no escribe nada: solo se pregunta qué se cargaría («vista»), con las filas de la rendición en castellano y listas", [await p.evaluate(() => 0), llamadas.length], [0, 0]);
   await abrirVentana(p);
   eq("pide la vista: la rendición, las tres filas armadas como las lleva la planilla (con el monto en lo que se rinde y la nota de la moneda) y «todo en el mes en que termina»", [llamadas.length, llamadas[0].accion, llamadas[0].rendicion, llamadas[0].como, llamadas[0].filas], [1, "vista", "ren_pl", "fin", FILAS_ESPERADAS]);
-  eq("el título dice «Cargar a la planilla» con «Copia de prueba», y para quién es", [(await textoDe(p, "#planillaTitle"))[0], (await textoDe(p, "#planillaOverlay .setting-sub"))[0].startsWith("Ana Pérez ·")], ["Cargar a la planilla Copia de prueba", true]);
+  eq("el título dice «Cargar a la planilla» con «Copia de prueba», y para quién es", [(await textoDe(p, "#cargaPlanillaTitle"))[0], (await textoDe(p, "#cargaPlanillaOverlay .setting-sub"))[0].startsWith("Ana Pérez ·")], ["Cargar a la planilla Copia de prueba", true]);
   eq("el viaje cruza de mes: pregunta dónde se cargan, con «todo en el mes en que termina» elegido", [(await textoDe(p, ".gx-pl-como legend"))[0], await textoDe(p, ".gx-pl-como label"), await p.evaluate(() => document.querySelector('[data-como="fin"]').checked)],
     ["El viaje cruza de mes. ¿Dónde se cargan?", ["Todo en DIC26 (el mes en que termina)", "Cada gasto en su mes (NOV26: 2, DIC26: 1)"], true]);
   eq("muestra una tabla con las columnas de la planilla (también las que no se escriben, vacías) y una fila por gasto, con su estado", [await textoDe(p, ".gx-pl-tabla thead th").then(l => l.filter(Boolean).slice(1)), (await resumenFilas(p)).length], [CAB, 3]);
+  eq("en una pantalla de 1280 la tabla entra entera: no hay que deslizar para ver «Observaciones»", await p.evaluate(() => { const x = document.querySelector(".gx-pl-tabla"); return [x.scrollWidth <= x.clientWidth + 1, [...document.querySelectorAll(".gx-pl-tabla thead th")].at(-1).getBoundingClientRect().right <= innerWidth]; }), [true, true]);
   eq("cada fila con cada dato en su columna: Cuenta, Procesado, Cotización y Subtotal ARS vacías", (await resumenFilas(p))[1], ["Nueva", "30-11-2026", "Hotel Rambla", "Visita", "Alojamiento", "", "", "USD", "300.00", "", "", "Tarjeta", "Ana Pérez", "Sí", "Tarjeta terminada en 5555\nGasto en UY $ 12,000.-\nDos noches"]);
   eq("dice en qué fila seguiría y en cuál planilla (la copia)", (await textoDe(p, ".gx-pl-tit"))[0], "Solapa DIC26 copia de prueba de «Rendición de gastos» · seguiría en la fila 6");
   eq("el resumen cuenta las filas y suma por moneda; y avisa que no se escribe nada hasta tocar el botón", [(await textoDe(p, ".gx-pl-resumen"))[0], (await textoDe(p, ".gx-pista"))[0]], ["Se cargan 3 filas · USD 365.50", "No se escribe nada hasta que toques el botón."]);
-  eq("el botón dice dónde escribe: «Cargar en la copia de prueba»", await textoDe(p, '[data-action="planilla-cargar"]'), ["Cargar en la copia de prueba"]);
+  eq("el botón dice dónde escribe: «Cargar en la copia de prueba»", await textoDe(p, '[data-action="cp-cargar"]'), ["Cargar en la copia de prueba"]);
   eq("hasta acá NO se pidió escribir (ni se anotó nada en la base)", [llamadas.map(c => c.accion), await rpcsDeLaPlanilla(p)], [["vista"], []]);
   // Cambiar a «cada gasto en su mes»: pregunta de nuevo (con «cada») y muestra una solapa por mes.
   await p.click('[data-como="cada"]'); await hasta(p, () => document.querySelectorAll(".gx-pl-grupo").length === 2);
   eq("«cada gasto en su mes» pregunta de nuevo y muestra una solapa por mes, la más vieja primero", [llamadas.map(c => c.como), await textoDe(p, ".gx-pl-tit").then(l => l.map(x => x.split(" ").slice(0, 2).join(" "))), await p.evaluate(() => document.querySelector('[data-como="cada"]').checked)],
     [["fin", "cada"], ["Solapa NOV26", "Solapa DIC26"], true]);
   // Cargar: manda las mismas filas, dice cómo quedó y ofrece abrir la copia y deshacer.
-  await p.click('[data-action="planilla-cargar"]'); await hasta(p, () => document.querySelectorAll("#planillaOverlay .gx-pl-carga").length === 2);
+  await p.click('[data-action="cp-cargar"]'); await hasta(p, () => document.querySelectorAll("#cargaPlanillaOverlay .gx-pl-carga").length === 2);
   eq("cargar manda las filas (las mismas) con «cada» y recién ahí se escribe", [llamadas.map(c => c.accion), llamadas[2].como, llamadas[2].filas], [["vista", "vista", "cargar"], "cada", FILAS_ESPERADAS]);
-  eq("el resultado dice «Listo» y muestra una carga por solapa, con enlace a la copia de prueba y «Deshacer esta carga»", [(await textoDe(p, "#planillaOverlay .preaprobar-ok"))[0],
-    await textoDe(p, "#planillaOverlay .gx-pl-carga-txt"), await p.evaluate(() => [...document.querySelectorAll("#planillaOverlay .gx-pl-carga a")].map(a => [a.textContent.trim(), a.href, a.target, a.rel])), await textoDe(p, '#planillaOverlay [data-action="planilla-deshacer"]')],
+  eq("el resultado dice «Listo» y muestra una carga por solapa, con enlace a la copia de prueba y «Deshacer esta carga»", [(await textoDe(p, "#cargaPlanillaOverlay .preaprobar-ok"))[0],
+    await textoDe(p, "#cargaPlanillaOverlay .gx-pl-carga-txt"), await p.evaluate(() => [...document.querySelectorAll("#cargaPlanillaOverlay .gx-pl-carga a")].map(a => [a.textContent.trim(), a.href, a.target, a.rel])), await textoDe(p, '#cargaPlanillaOverlay [data-action="cp-deshacer"]')],
     ["Listo: se cargó en la planilla.", ["✓ En la copia de prueba · NOV26 · 2 filas · filas 6 a 7", "✓ En la copia de prueba · DIC26 · 1 fila · fila 6"], [["Abrir la copia de prueba", URL_COPIA, "_blank", "noopener noreferrer"], ["Abrir la copia de prueba", URL_COPIA, "_blank", "noopener noreferrer"]], ["Deshacer esta carga", "Deshacer esta carga"]]);
-  eq("ya no se puede cargar de nuevo desde la misma ventana (solo «Cerrar»)", [await textoDe(p, '#planillaOverlay [data-action="planilla-cargar"]'), (await textoDe(p, "#planillaOverlay .gx-acciones .btn-secondary"))[0]], [[], "Cerrar"]);
+  eq("ya no se puede cargar de nuevo desde la misma ventana (solo «Cerrar»)", [await textoDe(p, '#cargaPlanillaOverlay [data-action="cp-cargar"]'), (await textoDe(p, "#cargaPlanillaOverlay .gx-acciones .btn-secondary"))[0]], [[], "Cerrar"]);
   // Deshacer una: pregunta, y si se cancela no llama a nadie.
-  await p.click('#planillaOverlay [data-action="planilla-deshacer"]'); await cancelar(p);
+  await p.click('#cargaPlanillaOverlay [data-action="cp-deshacer"]'); await cancelar(p);
   eq("deshacer pide confirmación; si se cancela, no se llama a la función", llamadas.map(c => c.accion).includes("deshacer"), false);
-  await p.click('#planillaOverlay [data-action="planilla-deshacer"]'); await aceptar(p);
-  await hasta(p, () => document.querySelectorAll("#planillaOverlay .gx-pl-carga").length === 1);
-  eq("confirmado, pide deshacer ESA carga (solo el ID de la carga) y la saca de la lista", [llamadas.filter(c => c.accion === "deshacer"), await p.evaluate(() => document.querySelectorAll("#planillaOverlay .gx-pl-carga").length)], [[{ accion: "deshacer", carga: "ca_nueva1" }], 1]);
+  await p.click('#cargaPlanillaOverlay [data-action="cp-deshacer"]'); await aceptar(p);
+  await hasta(p, () => document.querySelectorAll("#cargaPlanillaOverlay .gx-pl-carga").length === 1);
+  eq("confirmado, pide deshacer ESA carga (solo el ID de la carga) y la saca de la lista", [llamadas.filter(c => c.accion === "deshacer"), await p.evaluate(() => document.querySelectorAll("#cargaPlanillaOverlay .gx-pl-carga").length)], [[{ accion: "deshacer", carga: "ca_nueva1" }], 1]);
   eq("sin errores de página", errores, []);
   await p.close();
 }
@@ -260,15 +261,15 @@ const FILAS_ESPERADAS = [
 {
   const { p } = await mundo(base({ aj: { activo: true, activo_desde: hace(20) } }));
   await abrirRendicion(p);
-  await p.focus('[data-action="planilla-abrir"]'); await p.keyboard.press("Enter"); await p.waitForSelector("#planillaOverlay:not([hidden])");
-  await hasta(p, () => !document.querySelector("#planillaCuerpo").textContent.includes("Mirando la planilla"));
-  eq("la ventana es un diálogo accesible con título, y el foco entra en ella", await p.evaluate(() => { const d = document.querySelector("#planillaOverlay [role=dialog]"); return [d.getAttribute("aria-modal"), d.getAttribute("aria-labelledby"), !!document.getElementById("planillaTitle"), d.contains(document.activeElement)]; }), ["true", "planillaTitle", true, true]);
+  await p.focus('[data-action="cp-abrir"]'); await p.keyboard.press("Enter"); await p.waitForSelector("#cargaPlanillaOverlay:not([hidden])");
+  await hasta(p, () => !document.querySelector("#cargaPlanillaCuerpo").textContent.includes("Mirando la planilla"));
+  eq("la ventana es un diálogo accesible con título, y el foco entra en ella", await p.evaluate(() => { const d = document.querySelector("#cargaPlanillaOverlay [role=dialog]"); return [d.getAttribute("aria-modal"), d.getAttribute("aria-labelledby"), !!document.getElementById("cargaPlanillaTitle"), d.contains(document.activeElement)]; }), ["true", "cargaPlanillaTitle", true, true]);
   for(let i = 0; i < 40; i++) await p.keyboard.press("Tab");
-  eq("Tab no se escapa de la ventana", await p.evaluate(() => document.querySelector("#planillaOverlay [role=dialog]").contains(document.activeElement)), true);
+  eq("Tab no se escapa de la ventana", await p.evaluate(() => document.querySelector("#cargaPlanillaOverlay [role=dialog]").contains(document.activeElement)), true);
   await p.keyboard.press("Escape"); await p.waitForTimeout(200);
-  eq("Escape cierra la ventana y el foco vuelve al botón que la abrió", await p.evaluate(() => [document.getElementById("planillaOverlay").hidden, document.activeElement && document.activeElement.dataset.action]), [true, "planilla-abrir"]);
-  await p.click('[data-action="planilla-abrir"]'); await p.waitForSelector("#planillaOverlay:not([hidden])"); await p.mouse.click(5, 5); await p.waitForTimeout(200);
-  eq("tocar el velo de afuera también la cierra", await p.evaluate(() => document.getElementById("planillaOverlay").hidden), true);
+  eq("Escape cierra la ventana y el foco vuelve al botón que la abrió", await p.evaluate(() => [document.getElementById("cargaPlanillaOverlay").hidden, document.activeElement && document.activeElement.dataset.action]), [true, "cp-abrir"]);
+  await p.click('[data-action="cp-abrir"]'); await p.waitForSelector("#cargaPlanillaOverlay:not([hidden])"); await p.mouse.click(5, 5); await p.waitForTimeout(200);
+  eq("tocar el velo de afuera también la cierra", await p.evaluate(() => document.getElementById("cargaPlanillaOverlay").hidden), true);
   await p.close();
 }
 {
@@ -286,34 +287,34 @@ const FILAS_ESPERADAS = [
   for(const [cuerpo, texto] of casos){
     const { p, llamadas } = await mundo(base({ aj: { activo: true, activo_desde: hace(20) } }), { resp: { vista: () => ({ cuerpo: { activo: true, modo: "prueba", ...cuerpo } }) } });
     await abrirRendicion(p); await abrirVentana(p);
-    eq(`vista «${cuerpo.motivo}»: lo dice con palabras y el botón de cargar no se puede tocar`, [await textoDe(p, "#planillaOverlay .form-error"), await p.evaluate(() => document.querySelector('[data-action="planilla-cargar"]').disabled), llamadas.map(c => c.accion)], [[texto], true, ["vista"]]);
+    eq(`vista «${cuerpo.motivo}»: lo dice con palabras y el botón de cargar no se puede tocar`, [await textoDe(p, "#cargaPlanillaOverlay .form-error"), await p.evaluate(() => document.querySelector('[data-action="cp-cargar"]').disabled), llamadas.map(c => c.accion)], [[texto], true, ["vista"]]);
     await p.close();
   }
   const { p } = await mundo(base({ aj: { activo: true, activo_desde: hace(20) } }), { resp: { vista: () => ({ status: 403, cuerpo: { error: "no-admin" } }) } });
   await abrirRendicion(p); await abrirVentana(p);
-  eq("si la función dice que no es admin (403), lo dice y no deja cargar", [await textoDe(p, "#planillaOverlay .form-error"), await p.evaluate(() => document.querySelector('[data-action="planilla-cargar"]').disabled)], [["Solo un administrador carga a la planilla."], true]);
+  eq("si la función dice que no es admin (403), lo dice y no deja cargar", [await textoDe(p, "#cargaPlanillaOverlay .form-error"), await p.evaluate(() => document.querySelector('[data-action="cp-cargar"]').disabled)], [["Solo un administrador carga a la planilla."], true]);
   await p.close();
 }
 {
   // Al escribir, cada problema se dice y NO se pierde la ventana (se puede reintentar); si algo ya se escribió, se muestra y se puede deshacer.
   const hay = (cuerpo, estado = 200) => ({ cuerpo: { activo: true, modo: "prueba", ...cuerpo }, status: estado });
   { const { p, llamadas } = await mundo(base({ aj: { activo: true, activo_desde: hace(20) } }), { resp: { cargar: () => hay({ ok: false, motivo: "filas-ocupadas", solapa: "DIC26", cargas: [] }) } });
-    await abrirRendicion(p); await abrirVentana(p); await p.click('[data-action="planilla-cargar"]'); await hasta(p, () => !!document.querySelector("#planillaOverlay .form-error"));
-    eq("«filas ocupadas» al escribir: se dice, no se cargó nada y se puede reintentar", [await textoDe(p, "#planillaOverlay .form-error"), await p.evaluate(() => document.querySelector('[data-action="planilla-cargar"]').disabled), await p.evaluate(() => document.querySelectorAll("#planillaOverlay .gx-pl-carga").length)],
+    await abrirRendicion(p); await abrirVentana(p); await p.click('[data-action="cp-cargar"]'); await hasta(p, () => !!document.querySelector("#cargaPlanillaOverlay .form-error"));
+    eq("«filas ocupadas» al escribir: se dice, no se cargó nada y se puede reintentar", [await textoDe(p, "#cargaPlanillaOverlay .form-error"), await p.evaluate(() => document.querySelector('[data-action="cp-cargar"]').disabled), await p.evaluate(() => document.querySelectorAll("#cargaPlanillaOverlay .gx-pl-carga").length)],
       [["Las filas que seguían en la planilla ya tienen algo escrito. Revisala a mano."], false, 0]);
     await p.close(); }
   { const { p } = await mundo(base({ aj: { activo: true, activo_desde: hace(20) } }), { resp: { cargar: () => hay({ ok: false, motivo: "anotar", solapa: "DIC26", escrito: true, cargas: [] }, 502) } });
-    await abrirRendicion(p); await abrirVentana(p); await p.click('[data-action="planilla-cargar"]'); await hasta(p, () => !!document.querySelector("#planillaOverlay .form-error"));
-    eq("si se escribió pero no se pudo anotar (502): lo dice con palabras", await textoDe(p, "#planillaOverlay .form-error"), ["Se escribió en la planilla, pero Toldot no alcanzó a anotarlo. Cerrá y volvé a abrir: las filas ya escritas se reconocen y no se repiten."]);
+    await abrirRendicion(p); await abrirVentana(p); await p.click('[data-action="cp-cargar"]'); await hasta(p, () => !!document.querySelector("#cargaPlanillaOverlay .form-error"));
+    eq("si se escribió pero no se pudo anotar (502): lo dice con palabras", await textoDe(p, "#cargaPlanillaOverlay .form-error"), ["Se escribió en la planilla, pero Toldot no alcanzó a anotarlo. Cerrá y volvé a abrir: las filas ya escritas se reconocen y no se repiten."]);
     await p.close(); }
   { const { p } = await mundo(base({ aj: { activo: true, activo_desde: hace(20) } }), { resp: { cargar: c => ({ cuerpo: { activo: true, modo: "prueba", ok: false, motivo: "solapa", solapa: "DIC26", solapas: ["NOV26"], cargas: [{ carga: "ca_parcial", solapa: "NOV26", desde: 6, hasta: 7, n: 2, planilla: "Rendición de gastos (prueba)", copia: "creada", url: URL_COPIA }] } }) } });
-    await abrirRendicion(p); await abrirVentana(p); await p.click('[data-como="cada"]'); await hasta(p, () => document.querySelectorAll(".gx-pl-grupo").length === 2); await p.click('[data-action="planilla-cargar"]'); await hasta(p, () => !!document.querySelector("#planillaOverlay .form-error"));
-    eq("si falla la segunda solapa: dice cuál, muestra lo que SÍ se cargó (con «Deshacer») y no deja volver a cargar a ciegas", [await textoDe(p, "#planillaOverlay .form-error"), await textoDe(p, "#planillaOverlay .preaprobar-ok"), await textoDe(p, "#planillaOverlay .gx-pl-carga-txt"), await textoDe(p, '#planillaOverlay [data-action="planilla-cargar"]')],
+    await abrirRendicion(p); await abrirVentana(p); await p.click('[data-como="cada"]'); await hasta(p, () => document.querySelectorAll(".gx-pl-grupo").length === 2); await p.click('[data-action="cp-cargar"]'); await hasta(p, () => !!document.querySelector("#cargaPlanillaOverlay .form-error"));
+    eq("si falla la segunda solapa: dice cuál, muestra lo que SÍ se cargó (con «Deshacer») y no deja volver a cargar a ciegas", [await textoDe(p, "#cargaPlanillaOverlay .form-error"), await textoDe(p, "#cargaPlanillaOverlay .preaprobar-ok"), await textoDe(p, "#cargaPlanillaOverlay .gx-pl-carga-txt"), await textoDe(p, '#cargaPlanillaOverlay [data-action="cp-cargar"]')],
       [["A la planilla le falta la solapa DIC26. Tiene: NOV26."], ["Esto sí se cargó:"], ["✓ En la copia de prueba · NOV26 · 2 filas · filas 6 a 7"], []]);
     await p.close(); }
   { const { p, llamadas } = await mundo(base({ aj: { activo: true, activo_desde: hace(20) } }), { resp: { cargar: () => hay({ estado: "apagado" }) } });
-    await abrirRendicion(p); await abrirVentana(p); await p.click('[data-action="planilla-cargar"]'); await hasta(p, () => !!document.querySelector("#planillaOverlay .form-error"));
-    eq("si mientras tanto la carga se apagó, lo dice", await textoDe(p, "#planillaOverlay .form-error"), ["La carga está apagada. Prendela en Administración › Gastos."]);
+    await abrirRendicion(p); await abrirVentana(p); await p.click('[data-action="cp-cargar"]'); await hasta(p, () => !!document.querySelector("#cargaPlanillaOverlay .form-error"));
+    eq("si mientras tanto la carga se apagó, lo dice", await textoDe(p, "#cargaPlanillaOverlay .form-error"), ["La carga está apagada. Prendela en Administración › Gastos."]);
     await p.close(); }
 }
 {
@@ -326,7 +327,7 @@ const FILAS_ESPERADAS = [
   await p.close();
   const { p: q } = await mundo(base({ aj: { activo: true, activo_desde: hace(20) } }), { resp: { vista: c => ({ cuerpo: vistaDe(c, { estados: { pl1: "ya-cargada", pl2: "ya-cargada", pl3: "ya-cargada" } }) }) } });
   await abrirRendicion(q); await abrirVentana(q);
-  eq("si ya está todo, no hay nada para cargar y el botón no se puede tocar", [(await textoDe(q, ".gx-pl-resumen"))[0].startsWith("No hay filas nuevas para cargar"), await q.evaluate(() => document.querySelector('[data-action="planilla-cargar"]').disabled)], [true, true]);
+  eq("si ya está todo, no hay nada para cargar y el botón no se puede tocar", [(await textoDe(q, ".gx-pl-resumen"))[0].startsWith("No hay filas nuevas para cargar"), await q.evaluate(() => document.querySelector('[data-action="cp-cargar"]').disabled)], [true, true]);
   await q.close();
 }
 {
@@ -335,7 +336,7 @@ const FILAS_ESPERADAS = [
   await abrirRendicion(p);
   eq("en «real» y aprobada antes de prender: la barra avisa que puede estar ya, y no dice «Falta cargar»", [(await textoDe(p, ".gx-planilla .gx-paso b"))[0], await p.evaluate(() => !!document.querySelector(".gx-planilla .gx-paso-aviso"))], ["Se aprobó antes de prender la carga", false]);
   await abrirVentana(p);
-  eq("la ventana lo repite y el botón dice «Cargar en la planilla» con la marca «Planilla de verdad»", [(await textoDe(p, "#planillaOverlay .gx-vnota"))[0], await textoDe(p, '[data-action="planilla-cargar"]'), (await textoDe(p, "#planillaTitle"))[0]],
+  eq("la ventana lo repite y el botón dice «Cargar en la planilla» con la marca «Planilla de verdad»", [(await textoDe(p, "#cargaPlanillaOverlay .gx-vnota"))[0], await textoDe(p, '[data-action="cp-cargar"]'), (await textoDe(p, "#cargaPlanillaTitle"))[0]],
     ["Se aprobó antes de prender la carga: puede que ya esté en la planilla. Las filas que ya están no se escriben.", ["Cargar en la planilla"], "Cargar a la planilla Planilla de verdad"]);
   await p.close();
 }
@@ -343,11 +344,11 @@ const FILAS_ESPERADAS = [
   // En «real»: pregunta una vez más antes de escribir.
   const { p, llamadas } = await mundo(base({ aj: { activo: true, modo: "real", activo_desde: hace(20) } }), { vista: { modo: "real" } });
   await abrirRendicion(p);
-  eq("en «real» y aprobada después de prender: «Falta cargar a la planilla» con el botón principal", [(await textoDe(p, ".gx-planilla .gx-paso b"))[0], await textoDe(p, '.gx-planilla .btn-primary[data-action="planilla-abrir"]')], ["Falta cargar a la planilla", ["Cargar a la planilla…"]]);
-  await abrirVentana(p); await p.click('[data-action="planilla-cargar"]'); await cancelar(p);
+  eq("en «real» y aprobada después de prender: «Falta cargar a la planilla» con el botón principal", [(await textoDe(p, ".gx-planilla .gx-paso b"))[0], await textoDe(p, '.gx-planilla .btn-primary[data-action="cp-abrir"]')], ["Falta cargar a la planilla", ["Cargar a la planilla…"]]);
+  await abrirVentana(p); await p.click('[data-action="cp-cargar"]'); await cancelar(p);
   eq("cargar en la planilla de verdad pide confirmación; si se cancela no se escribe", llamadas.map(c => c.accion), ["vista"]);
-  await p.click('[data-action="planilla-cargar"]'); await aceptar(p); await hasta(p, () => !!document.querySelector("#planillaOverlay .gx-pl-carga"));
-  eq("confirmado, escribe y el enlace dice «Abrir la planilla» (no «la copia de prueba»)", [llamadas.map(c => c.accion), await textoDe(p, "#planillaOverlay .gx-pl-carga a")], [["vista", "cargar"], ["Abrir la planilla"]]);
+  await p.click('[data-action="cp-cargar"]'); await aceptar(p); await hasta(p, () => !!document.querySelector("#cargaPlanillaOverlay .gx-pl-carga"));
+  eq("confirmado, escribe y el enlace dice «Abrir la planilla» (no «la copia de prueba»)", [llamadas.map(c => c.accion), await textoDe(p, "#cargaPlanillaOverlay .gx-pl-carga a")], [["vista", "cargar"], ["Abrir la planilla"]]);
   await p.close();
 }
 {
@@ -355,8 +356,8 @@ const FILAS_ESPERADAS = [
   const d = base({ aj: { activo: true, activo_desde: hace(20) } }); d.gastos[1].tipo = null;
   const { p, llamadas } = await mundo(d, {});
   await abrirRendicion(p);
-  await p.click('[data-action="planilla-abrir"]'); await p.waitForSelector("#planillaOverlay:not([hidden])"); await p.waitForTimeout(200);
-  eq("a un gasto le falta el tipo: la ventana lo dice, no llama a la función y no deja cargar", [await textoDe(p, "#planillaOverlay .gx-vnota"), llamadas.length, await p.evaluate(() => document.querySelector('[data-action="planilla-cargar"]').disabled)],
+  await p.click('[data-action="cp-abrir"]'); await p.waitForSelector("#cargaPlanillaOverlay:not([hidden])"); await p.waitForTimeout(200);
+  eq("a un gasto le falta el tipo: la ventana lo dice, no llama a la función y no deja cargar", [await textoDe(p, "#cargaPlanillaOverlay .gx-vnota"), llamadas.length, await p.evaluate(() => document.querySelector('[data-action="cp-cargar"]').disabled)],
     [["A 1 gasto le faltan datos (fecha, concepto, tipo o monto): corregilo antes de cargar."], 0, true]);
   await p.close();
 }
@@ -371,16 +372,46 @@ const FILAS_ESPERADAS = [
   await p.close();
 }
 
+{
+  // Una rendición histórica (ya salió de la planilla a mano) tampoco figura como «Falta cargar» en la lista.
+  const { p } = await mundo(base({ aj: { activo: true, modo: "real", activo_desde: hace(20) }, rend: { historica: true } }));
+  await irGastos(p); await p.click('[data-action="gastos-seccion"][data-key="aprobar"]').catch(() => {}); await p.waitForTimeout(300);
+  await p.click('[data-action="gastos-seccion"][data-key="rendiciones"]').catch(() => {}); await p.waitForTimeout(300);
+  eq("en «real», una rendición histórica no dice «Falta cargar a la planilla» en ninguna lista", await p.evaluate(() => document.body.innerText.includes("Falta cargar a la planilla")), false);
+  await p.close();
+}
+{
+  // Lo cargado en la copia de PRUEBA no cuenta para la planilla de verdad: en «real», sigue faltando.
+  const { p } = await mundo(base({ aj: { activo: true, modo: "real", activo_desde: hace(20) }, cargas: [carga({ modo: "prueba" })] }));
+  await abrirRendicion(p);
+  eq("en «real», una carga hecha solo en la copia de prueba no cuenta: sigue «Falta cargar a la planilla» y se puede cargar", await p.evaluate(() => [document.querySelector(".gx-planilla .gx-paso b").textContent.trim(), !!document.querySelector('.gx-planilla [data-action="cp-abrir"]')]), ["Falta cargar a la planilla", true]);
+  await p.close();
+}
+{
+  // Después de cargar, la rendición lo muestra sola (se vuelve a leer lo cargado), con su «Deshacer», y ya no ofrece cargar otra vez.
+  const resp = { cargar: async (c, p) => {
+    const x = cargadoDe(c);
+    await p.evaluate(cs => { cs.forEach(k => window.__sb.tablas.gastos_planilla_cargas.push({ id: k.carga, rendicion_id: "ren_pl", modo: "prueba", planilla: "PlanillaCopia0001XyZ", solapa: k.solapa, desde_fila: k.desde, hasta_fila: k.hasta, n: k.n, creada_el: new Date().toISOString(), deshecha_el: null,
+      gastos_planilla_filas: [{ gasto_id: "pl1" }, { gasto_id: "pl2" }, { gasto_id: "pl3" }] })); }, x.cargas);
+    return { cuerpo: x };
+  } };
+  const { p } = await mundo(base({ aj: { activo: true, activo_desde: hace(20) } }), { resp });
+  await abrirRendicion(p); await abrirVentana(p);
+  await p.click('[data-action="cp-cargar"]'); await hasta(p, () => !!document.querySelector("#cargaPlanillaOverlay .gx-pl-carga")); await p.click('#cargaPlanillaOverlay .gx-acciones .btn-secondary'); await p.waitForTimeout(300);
+  eq("al cerrar, la rendición ya muestra lo cargado (se volvió a leer) con «Deshacer esta carga», y no ofrece cargar de nuevo", await p.evaluate(() => [document.querySelectorAll(".gx-planilla .gx-pl-carga").length, !!document.querySelector('.gx-planilla [data-action="cp-deshacer"]'), !!document.querySelector('.gx-planilla [data-action="cp-abrir"]')]), [1, true, false]);
+  await p.close();
+}
+
 /* ---------- Lo ya cargado se ve en la rendición, y se deshace desde ahí ---------- */
 {
   const resp = { deshacer: async (c, p) => { await p.evaluate(() => { window.__sb.tablas.gastos_planilla_cargas[0].deshecha_el = new Date().toISOString(); }); return { cuerpo: { ok: true, borradas: 3 } }; } };
   const { p, llamadas } = await mundo(base({ aj: { activo: true, activo_desde: hace(20) }, cargas: [carga()] }), { resp });
   await abrirRendicion(p);
-  eq("la rendición ya cargada en la copia de prueba la muestra, con enlace y «Deshacer esta carga», y no ofrece cargar otra vez", [await textoDe(p, ".gx-planilla .gx-pl-carga-txt").then(l => l[0].replace(/ · [^·]*\d{4}$/, "")), await p.evaluate(() => [...document.querySelectorAll(".gx-planilla .gx-pl-carga a")].map(a => a.href)), await textoDe(p, '.gx-planilla [data-action="planilla-deshacer"]'), await p.evaluate(() => !!document.querySelector('.gx-planilla [data-action="planilla-abrir"]'))],
+  eq("la rendición ya cargada en la copia de prueba la muestra, con enlace y «Deshacer esta carga», y no ofrece cargar otra vez", [await textoDe(p, ".gx-planilla .gx-pl-carga-txt").then(l => l[0].replace(/ · [^·]*\d{4}$/, "")), await p.evaluate(() => [...document.querySelectorAll(".gx-planilla .gx-pl-carga a")].map(a => a.href)), await textoDe(p, '.gx-planilla [data-action="cp-deshacer"]'), await p.evaluate(() => !!document.querySelector('.gx-planilla [data-action="cp-abrir"]'))],
     ["✓ En la copia de prueba · DIC26 · 3 filas · filas 6 a 8", [URL_COPIA], ["Deshacer esta carga"], false]);
-  await p.click('.gx-planilla [data-action="planilla-deshacer"]'); await aceptar(p);
+  await p.click('.gx-planilla [data-action="cp-deshacer"]'); await aceptar(p);
   await hasta(p, () => !document.querySelector(".gx-planilla .gx-pl-carga"));
-  eq("deshacer desde la rendición: pide deshacer esa carga y avisa cuántas filas se borraron; la barra para probar vuelve", [llamadas, await p.evaluate(() => !!document.querySelector('.gx-planilla [data-action="planilla-abrir"]'))], [[{ accion: "deshacer", carga: "ca1" }], true]);
+  eq("deshacer desde la rendición: pide deshacer esa carga y avisa cuántas filas se borraron; la barra para probar vuelve", [llamadas, await p.evaluate(() => !!document.querySelector('.gx-planilla [data-action="cp-abrir"]'))], [[{ accion: "deshacer", carga: "ca1" }], true]);
   await p.close();
 }
 
@@ -388,8 +419,8 @@ const FILAS_ESPERADAS = [
 {
   const { p, errores } = await mundo(base({ aj: { activo: true, activo_desde: hace(20) } }), { lang: "en" });
   await abrirRendicion(p);
-  eq("en inglés, la barra y el botón están en inglés", [(await textoDe(p, ".gx-planilla .gx-paso b"))[0], await textoDe(p, '[data-action="planilla-abrir"]')], ["You can try the load on a copy", ["Load to the spreadsheet…"]]);
-  await p.click('[data-action="planilla-abrir"]'); await p.waitForSelector("#planillaOverlay:not([hidden])"); await hasta(p, () => !!document.querySelector(".gx-pl-tabla"));
+  eq("en inglés, la barra y el botón están en inglés", [(await textoDe(p, ".gx-planilla .gx-paso b"))[0], await textoDe(p, '[data-action="cp-abrir"]')], ["You can try the load on a copy", ["Load to the spreadsheet…"]]);
+  await p.click('[data-action="cp-abrir"]'); await p.waitForSelector("#cargaPlanillaOverlay:not([hidden])"); await hasta(p, () => !!document.querySelector(".gx-pl-tabla"));
   eq("…y lo que se escribe en la planilla sigue en CASTELLANO (Visita, Transporte, Efectivo, Organización, Sí)", await p.evaluate(() => ({ cab: [...document.querySelectorAll(".gx-pl-tabla thead th")].map(x => x.textContent.trim()).filter(Boolean).slice(1, 5), fila: [...document.querySelectorAll(".gx-pl-tabla tbody tr")[0].querySelectorAll("td")].map(x => x.textContent.trim()).filter(Boolean) })),
     { cab: ["Fecha", "Concepto", "Actividad", "Tipo"], fila: ["New", "29-11-2026", "Taxi", "Visita", "Transporte", "USD", "20.00", "Efectivo", "Ana Pérez", "Sí"] });
   eq("…y el pedido a la función también lleva las filas en castellano", await p.evaluate(() => 0), 0);
@@ -405,8 +436,8 @@ const FILAS_ESPERADAS = [
 {
   const { p, errores } = await mundo(base({ aj: { activo: true, activo_desde: hace(20) } }), { lang: "he" });
   await abrirRendicion(p);
-  await p.click('[data-action="planilla-abrir"]'); await p.waitForSelector("#planillaOverlay:not([hidden])"); await hasta(p, () => !!document.querySelector(".gx-pl-tabla"));
-  eq("en hebreo la ventana está en hebreo, de derecha a izquierda y sin desbordar la pantalla", await p.evaluate(() => [/[\u0590-\u05FF]/.test(document.getElementById("planillaTitle").textContent), getComputedStyle(document.getElementById("planillaOverlay")).direction, document.documentElement.scrollWidth <= document.documentElement.clientWidth]), [true, "rtl", true]);
+  await p.click('[data-action="cp-abrir"]'); await p.waitForSelector("#cargaPlanillaOverlay:not([hidden])"); await hasta(p, () => !!document.querySelector(".gx-pl-tabla"));
+  eq("en hebreo la ventana está en hebreo, de derecha a izquierda y sin desbordar la pantalla", await p.evaluate(() => [/[\u0590-\u05FF]/.test(document.getElementById("cargaPlanillaTitle").textContent), getComputedStyle(document.getElementById("cargaPlanillaOverlay")).direction, document.documentElement.scrollWidth <= document.documentElement.clientWidth]), [true, "rtl", true]);
   eq("sin errores de página", errores, []);
   await p.close();
 }
@@ -414,11 +445,12 @@ const FILAS_ESPERADAS = [
   // Celular: una tarjeta por fila (sin la tabla ancha), sin desbordar, y el botón de cargar a la vista.
   const { p, errores } = await mundo(base({ aj: { activo: true, activo_desde: hace(20) } }), { viewport: { width: 390, height: 800 } });
   await abrirRendicion(p);
-  await p.click('[data-action="planilla-abrir"]'); await p.waitForSelector("#planillaOverlay:not([hidden])"); await hasta(p, () => !!document.querySelector(".gx-pl-tabla"));
-  const m = await p.evaluate(() => { const tr = document.querySelector(".gx-pl-tabla tbody tr"), td = tr.querySelector("td:nth-child(3)"), r = document.querySelector("#planillaOverlay .modal").getBoundingClientRect();
+  await p.click('[data-action="cp-abrir"]'); await p.waitForSelector("#cargaPlanillaOverlay:not([hidden])"); await hasta(p, () => !!document.querySelector(".gx-pl-tabla"));
+  const m = await p.evaluate(() => { const tr = document.querySelector(".gx-pl-tabla tbody tr"), td = tr.querySelector("td:nth-child(3)"), r = document.querySelector("#cargaPlanillaOverlay .modal").getBoundingClientRect();
     return { tr: getComputedStyle(tr).display, td: getComputedStyle(td).display, etiqueta: getComputedStyle(td, "::before").content, vacioOculto: getComputedStyle(tr.querySelector("td.vacio")).display, sinDesborde: document.documentElement.scrollWidth <= document.documentElement.clientWidth, cabe: r.right <= innerWidth + 1 && r.left >= -1,
-      boton: (() => { const b = document.querySelector('[data-action="planilla-cargar"]').getBoundingClientRect(); return b.bottom <= innerHeight + 1 && b.height >= 36; })() }; });
-  eq("en el celular cada fila es una tarjeta (los campos vacíos se esconden), cabe en la pantalla y el botón se ve entero", m, { tr: "block", td: "flex", etiqueta: "\"Concepto\"", vacioOculto: "none", sinDesborde: true, cabe: true, boton: true });
+      boton: (() => { const b = document.querySelector('[data-action="cp-cargar"]').getBoundingClientRect(); return b.bottom <= innerHeight + 1 && b.height >= 36; })(),
+      montoAlinea: ["start", "left"].includes(getComputedStyle(tr.querySelector("td.n")).textAlign) }; });
+  eq("en el celular cada fila es una tarjeta (los campos vacíos se esconden), cabe en la pantalla y el botón se ve entero", m, { tr: "block", td: "flex", etiqueta: "\"Concepto\"", vacioOculto: "none", sinDesborde: true, cabe: true, boton: true, montoAlinea: true });
   eq("sin errores de página", errores, []);
   await p.close();
 }
