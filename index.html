@@ -13254,6 +13254,21 @@ function render(){
 // siendo síncrono para el código que después busca un elemento recién
 // pintado (foco en un input, scroll a una tarjeta).
 let renderScheduled = false;
+// Mientras la vista se cambia (viewRoot.innerHTML): si en ese momento se saca un campo que tiene el foco y un valor sin confirmar, el
+// navegador dispara «change» ahí mismo, en medio del reemplazo, y un manejador que redibuje (o toque la vista) adentro rompe el reemplazo de afuera
+// con NotFoundError y deja la pantalla a medias (la moneda de «Revisar en lista», 3/12/2026: aparecía solo con la compu muy cargada). Esos «change»
+// se atienden un instante después, ya con la vista dibujada (alCambiarUnCampo, más abajo, es su manejador).
+let vistaDibujando = false;
+const cambiosEnDibujado = [];
+function ponerVista(html){
+  vistaDibujando = true;
+  try{ viewRoot.innerHTML = html; }
+  finally{
+    vistaDibujando = false;
+    // El campo que cambió ya no está en pantalla (se dibujó de nuevo): lo que haya que tocarle va al que lo reemplazó, que tiene el mismo id.
+    if(cambiosEnDibujado.length) setTimeout(() => { cambiosEnDibujado.splice(0).forEach(ev => { const x = ev.target; alCambiarUnCampo(ev, (x && !x.isConnected && x.id && document.getElementById(x.id)) || x); }); }, 0);
+  }
+}
 // Junta en un solo dibujado todo lo que pide redibujar en el mismo
 // cuadro. Las suscripciones de datos lo usan desde el 6/10/2026: al entrar
 // llegan siete u ocho tablas casi juntas y cada una redibujaba la vista
@@ -13990,7 +14005,7 @@ function doRender(){
     if(unsubGastos) cortarGastos();
     tabsNav.classList.add("tabs-hidden"); closeFab(); fabEl.hidden = true;
     html += renderAuthGate();
-    viewRoot.innerHTML = html;
+    ponerVista(html);
     return;
   }
 
@@ -14007,7 +14022,7 @@ function doRender(){
 
   if(!fatalError && !state.loaded){
     html += `<div class="empty-state"><div class="big">⏳</div>${t("Cargando registro compartido…","Loading shared log…","Carregando registro compartilhado…","טוען יומן משותף...")}</div>`;
-    viewRoot.innerHTML = html;
+    ponerVista(html);
     return;
   }
 
@@ -14027,7 +14042,7 @@ function doRender(){
   else if(state.view === "auditoria") html += renderAdminShell(renderAuditoriaView());
   else if(state.view === "preferencias") html += renderAdminShell(renderPreferenciasView());
 
-  viewRoot.innerHTML = html;
+  ponerVista(html);
   afterRenderView();
   if(gastosLista) casillaDeTodos();
 
@@ -36558,8 +36573,8 @@ document.addEventListener("input", e=>{
   }
 });
 
-document.addEventListener("change", e=>{
-  const el = e.target;
+function alCambiarUnCampo(e, campo){
+  const el = campo || e.target;
   acomodarMonto(el);
   if(gastosAlEscribir(el, "change")) return;
   // Administración › Agenda: el archivo de la lista por traer.
@@ -36688,6 +36703,10 @@ document.addEventListener("change", e=>{
     const doc = type && Array.isArray(type.docs) ? type.docs[Number(el.dataset.idx)] : null;
     if(doc){ doc.opcional = el.checked; render(); }
   }
+}
+document.addEventListener("change", e=>{
+  if(vistaDibujando){ cambiosEnDibujado.push(e); return; }
+  alCambiarUnCampo(e);
 });
 
 

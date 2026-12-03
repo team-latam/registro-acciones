@@ -815,6 +815,13 @@ campo. *Se detecta:* un fallo que aparece una vez en GitHub y no en la rama es u
 foco) y con la respuesta lenta (`p.route` con demora) para que el dibujado caiga después; hay que mirar el **segundo** dibujado, no el primero. *Regla:* todo manejador de `focusout`/`blur` de una
 zona que se re-dibuja con `innerHTML` ignora los avisos que causa el propio dibujado (una bandera `gastoDibujando` con `try/finally`) y nunca toca el DOM de la zona mientras la están cambiando.
 
+**…y el mismo error, otra vez, por «change» y en toda la vista** (3/12/2026; `gastos_test` rojo en `main`: «Publicar el sitio» no publicó `943f6c1`; en la rama, el mismo commit salió verde). Sacar de la pantalla un
+campo que tiene el foco y un valor sin confirmar (la «moneda» de «Revisar en lista», escrita a medias cuando llega un dato) hace que el navegador dispare **«change»** ahí mismo, en medio del `innerHTML` de
+`viewRoot`; el manejador de «change» redibujaba de nuevo (`render()`) y rompía el reemplazo de afuera con `NotFoundError … blur`. Es de antes de la etapa 3 (se reproduce con el `index.html` del 1/12) y solo
+aparece con la compu muy cargada: acá, 8 corridas a la vez en 4 núcleos. *Se detecta:* las corridas en paralelo, y una prueba determinista: `fill` en el campo (queda con el foco) y un `click()` de JavaScript sobre
+un botón que redibuja (no mueve el foco). *Regla:* **todo reemplazo de `viewRoot` pasa por `ponerVista()`**, que levanta `vistaDibujando`; el manejador de «change» deja esos avisos para un instante después
+(`cambiosEnDibujado`) y los aplica al campo que quedó en su lugar. Un manejador de foco o de «change» nuevo nunca redibuja ni toca la vista mientras `vistaDibujando` esté en alto.
+
 **Una palabra larga, otra vez — y por la misma causa de siempre: `1fr`** (K3; antes: chips, «Lugares», «Lectura rápida», V1). La tarjeta «Ciudades» de la ficha de un país es una grilla `1fr auto`: `1fr`
 es `minmax(auto, 1fr)` y no baja del ancho de la palabra más larga, así que una ciudad o una institución de la Agenda escrita como una sola palabra empujaba la columna del costado de 320 a 529 px y le
 sumaba una barra de desplazamiento horizontal. La encontró `datos` con la segunda semilla (la primera no la tenía: **el azar de cada semilla destapa cosas distintas, por eso se corren dos**).

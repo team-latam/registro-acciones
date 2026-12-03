@@ -105,7 +105,7 @@ tocan eventos, comentarios ni la Agenda); se hace por etapas chicas; Drive y el 
    aprobar, cuenta corriente y total rápido. Sin Drive ni Sheet. Las reglas de privacidad ya quedaban armadas:
    abrirlo al equipo era prender `app_config 'preferences' → gastos.abierto`.
 2. Copia a Drive.
-3. Carga al Sheet, con aprobación (**decidida el 2/12/2026, opción A; construida el 3/12/2026 en la rama, sin pasar a `main`: espera el OK del usuario con capturas**: ver «Etapa 3» más abajo).
+3. Carga al Sheet, con aprobación (**decidida el 2/12/2026, opción A; construida el 3/12/2026 y **pasada a `main` ese mismo día con el OK del usuario y sus capturas**; viene apagada: ver «Etapa 3» más abajo).
 4. PDF de entrega.
 5. Abrirlo a más personas (**hecho el 19/11**: abierto a todo el equipo, punto 14), y las estadísticas (**diseñadas el
    19/11**, con piloto y plano: ver «Estadísticas, rol Finanzas y análisis»; falta construirlas).
@@ -172,7 +172,7 @@ interruptor**). Después, la primera prueba real: pegar «Registro», mirar «As
 **Pendiente de decidir:** cuándo un viaje es «de otra persona» (el nombre «Lugar - Persona» de las carpetas de hoy); por ahora la función lo soporta pero la base manda siempre «propio».
 Y los comprobantes de la cuenta corriente (recibos de adelantos y cambios de moneda), que van en otras rutas del bucket, todavía no se copian.
 
-### Etapa 3, la carga a la planilla (decidida el 2/12/2026, opción A; **construida el 3/12/2026 en la rama; sin pasar a `main`**)
+### Etapa 3, la carga a la planilla (decidida el 2/12/2026, opción A; **construida y pasada a `main` el 3/12/2026, con el OK del usuario; viene apagada**)
 
 El 2/12, con la copia a Drive andando (el puente), el usuario preguntó si el sistema también podía cargar la planilla. **Eligió la opción A: la planilla «Rendición de gastos» de cada persona** (la de una solapa por mes,
 la que cada uno ya tiene en su carpeta de «Registro»). Eso **reemplaza** la idea del 18/11 de «todo junto en una sola base con una columna de quién rindió»: el «todo junto» ya lo hace el sistema (filtros y estadísticas);

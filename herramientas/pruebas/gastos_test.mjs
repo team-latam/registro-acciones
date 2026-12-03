@@ -315,7 +315,9 @@ for(const [quien, nombre, gastos, rotulo] of [[ANA.email, ANA.name, { prendido: 
   await p.click("#confirmOk");
   eq("devuelta: la rendición vuelve a la persona, con la función de la base", await hasta(p, () => window.__sb.tablas.gastos_rendiciones.find(r => r.id === "ren_ana").estado === "observada"), true);
   eq("…con la función de la base", await rpcs(p, "gastos_rendicion_devolver"), [{ p_id: "ren_ana" }]);
-  eq("…y ahí sale el aviso por correo de cada gasto observado (una vez)", await hasta(p, () => true).then(() => avisos), [{ tipo: "gasto", id: "gx5" }]);
+  // El aviso sale de una llamada que termina un instante después de que la rendición cambia: se espera a que llegue (con la compu cargada tardaba y la prueba miraba antes).
+  for(let i = 0; i < 40 && !avisos.length; i++) await p.waitForTimeout(100);
+  eq("…y ahí sale el aviso por correo de cada gasto observado (una vez)", avisos, [{ tipo: "gasto", id: "gx5" }]);
   await p.click('[data-action="gastos-volver"]'); await p.waitForTimeout(150);
   await abrirRen(p, "ren_mvd"); await p.waitForTimeout(150);
   await p.click('[data-action="gastos-aprobar"]'); await aceptar(p);
@@ -1021,6 +1023,14 @@ for(const [quien, nombre, gastos, rotulo] of [[ANA.email, ANA.name, { prendido: 
   // gx8: se le escribe el concepto y se deja sin marcar.
   await p.fill("#gxL_gx8_concepto", "Remís");
   await p.uncheck("#gxL_gx8_marca").catch(() => {});
+  // Si la pantalla se dibuja de nuevo (llegó un dato) con un campo escrito a medias y con el foco, el navegador dispara «change» en medio del reemplazo:
+  // si de ahí se redibuja otra vez, el reemplazo de afuera se rompe (NotFoundError) y queda la pantalla a medias (visto el 3/12/2026, solo con la compu cargada).
+  const erroresAntes = errores.length;
+  await p.fill("#gxL_gx8_moneda", "ars");   // sin salir del campo: queda con el foco y con lo escrito
+  await p.evaluate(() => document.querySelector('[data-action="gastos-lista-vista"][data-vista="foto"]').click());   // un toque «de programa»: dibuja de nuevo y no mueve el foco
+  await p.waitForTimeout(150);
+  eq("redibujar con un campo escrito a medias y con el foco no rompe la pantalla", errores.slice(erroresAntes), []);
+  eq("…y lo escrito se toma igual: la moneda queda en mayúsculas y aparece «En USD»", await hasta(p, () => { const m = document.getElementById("gxL_gx8_moneda"); return !!m && m.value === "ARS" && !!document.getElementById("gxL_gx8_rendidoMonto"); }), true);
   eq("el botón dice cuántos va a confirmar", await p.$eval('[data-action="gastos-lista-guardar"]', e => e.textContent.trim()), "Confirmar los 3 marcados");
   await p.selectOption("#gxListaDestino", "post:p9");
   await p.click('[data-action="gastos-lista-guardar"]');
