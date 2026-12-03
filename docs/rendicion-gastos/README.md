@@ -216,6 +216,7 @@ planilla (por si alguien la editó) y se detiene si no la reconoce (solapa que n
   correr `revisar` y aceptar el permiso nuevo (ver `supabase/functions/_puente_gastos/LEEME.md`).
 - **Pantallas** (`index.html`, solo para admins): la tarjeta «Carga a la planilla» en Administración › Gastos (interruptor, de prueba o de verdad, «Planillas encontradas» y «Cómo va»); en la rendición aprobada, la barra
   («Podés probar la carga en una copia» / «Falta cargar a la planilla») y «Cargar a la planilla…»; la ventana con las filas a la vista, la pregunta del mes que cruza, el resultado con «Abrir…» y «Deshacer esta carga».
+  La vista no muestra «Cuenta» ni «Procesado» (pedido del usuario el 3/12: no hacen falta ahí; **en la planilla siguen vacías**, nunca se escriben). Cotización y Subtotal ARS sí se ven, vacías. En el celular, cada fila es una tarjeta: estado, concepto y monto arriba, y los datos de a tres por renglón.
   «Falta cargar» solo aparece en «real» y en rendiciones aprobadas después de prender; las anteriores avisan que pueden estar ya. En una persona sin admin no se ve nada ni se lee nada.
 - **Pruebas:** `supabase/functions/_pruebas/gastos_planilla.mjs`, `gastos_planilla_funcion.mjs` y `puente_planilla.mjs` (con roturas a propósito en cada una) y `herramientas/pruebas/gastos_planilla_ui_test.mjs` (la pantalla, en cuatro
   idiomas, celular y hebreo).

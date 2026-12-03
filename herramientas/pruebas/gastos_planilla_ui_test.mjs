@@ -22,6 +22,7 @@ const hace = d => new Date(ahora - d * 86400e3).toISOString();
 const ANA = PERS[1];
 const REG = "RegistroDeLaOrg0AbCd", PLANILLA = "PlanillaCopia0001XyZ", URL_COPIA = `https://docs.google.com/spreadsheets/d/${PLANILLA}/edit`;
 const CAB = ["Fecha", "Concepto", "Actividad", "Tipo", "Cuenta", "Procesado", "Moneda", "Monto", "Cotización", "Subtotal ARS", "Forma de pago", "¿Quién pagó?", "Factura", "Observaciones"];
+const CAB_VISTA = CAB.filter(c => c !== "Cuenta" && c !== "Procesado");   // lo que se ve: «Cuenta» y «Procesado» no se escriben nunca y no se muestran
 const COL = { fecha: 1, concepto: 2, actividad: 3, tipo: 4, moneda: 7, monto: 8, forma: 11, quien: 12, factura: 13, obs: 14 };
 
 const gasto = (id, o = {}) => ({ id, autor: ANA.email, rendicion_id: "ren_pl", fecha: "2026-11-29", concepto: "Taxi", tipo: "transporte", moneda: "USD", monto: 20, rendido_moneda: "USD", rendido_monto: 20,
@@ -229,9 +230,10 @@ const FILAS_ESPERADAS = [
   eq("el título dice «Cargar a la planilla» con «Copia de prueba», y para quién es", [(await textoDe(p, "#cargaPlanillaTitle"))[0], (await textoDe(p, "#cargaPlanillaOverlay .setting-sub"))[0].startsWith("Ana Pérez ·")], ["Cargar a la planilla Copia de prueba", true]);
   eq("el viaje cruza de mes: pregunta dónde se cargan, con «todo en el mes en que termina» elegido", [(await textoDe(p, ".gx-pl-como legend"))[0], await textoDe(p, ".gx-pl-como label"), await p.evaluate(() => document.querySelector('[data-como="fin"]').checked)],
     ["El viaje cruza de mes. ¿Dónde se cargan?", ["Todo en DIC26 (el mes en que termina)", "Cada gasto en su mes (NOV26: 2, DIC26: 1)"], true]);
-  eq("muestra una tabla con las columnas de la planilla (también las que no se escriben, vacías) y una fila por gasto, con su estado", [await textoDe(p, ".gx-pl-tabla thead th").then(l => l.filter(Boolean).slice(1)), (await resumenFilas(p)).length], [CAB, 3]);
-  eq("en una pantalla de 1280 la tabla entra entera: no hay que deslizar para ver «Observaciones»", await p.evaluate(() => { const x = document.querySelector(".gx-pl-tabla"); return [x.scrollWidth <= x.clientWidth + 1, [...document.querySelectorAll(".gx-pl-tabla thead th")].at(-1).getBoundingClientRect().right <= innerWidth]; }), [true, true]);
-  eq("cada fila con cada dato en su columna: Cuenta, Procesado, Cotización y Subtotal ARS vacías", (await resumenFilas(p))[1], ["Nueva", "30-11-2026", "Hotel Rambla", "Visita", "Alojamiento", "", "", "USD", "300.00", "", "", "Tarjeta", "Ana Pérez", "Sí", "Tarjeta terminada en 5555\nGasto en UY $ 12,000.-\nDos noches"]);
+  eq("muestra una tabla con las columnas de la planilla (sin «Cuenta» ni «Procesado», que no se escriben) y una fila por gasto, con su estado", [await textoDe(p, ".gx-pl-tabla thead th").then(l => l.filter(Boolean).slice(1)), (await resumenFilas(p)).length], [CAB_VISTA, 3]);
+  eq("la ventana es ancha (entran las 14 columnas), el texto corto no se parte en letras y, si en una pantalla justa hiciera falta deslizar, la tabla se alcanza con el teclado", await p.evaluate(() => { const x = document.querySelector(".gx-pl-tabla"), m = document.querySelector("#cargaPlanillaOverlay .modal").getBoundingClientRect();
+    return [m.width >= 1200, [...document.querySelectorAll(".gx-pl-tabla td.c")].every(td => getComputedStyle(td).whiteSpace === "nowrap") && document.querySelectorAll(".gx-pl-tabla td.c").length > 0, x.tabIndex === 0 && x.getAttribute("role") === "region"]; }), [true, true, true]);
+  eq("cada fila con cada dato en su columna (Cotización y Subtotal ARS, vacías: las completa la planilla)", (await resumenFilas(p))[1], ["Nueva", "30-11-2026", "Hotel Rambla", "Visita", "Alojamiento", "USD", "300.00", "", "", "Tarjeta", "Ana Pérez", "Sí", "Tarjeta terminada en 5555\nGasto en UY $ 12,000.-\nDos noches"]);
   eq("dice en qué fila seguiría y en cuál planilla (la copia)", (await textoDe(p, ".gx-pl-tit"))[0], "Solapa DIC26 copia de prueba de «Rendición de gastos» · seguiría en la fila 6");
   eq("el resumen cuenta las filas y suma por moneda; y avisa que no se escribe nada hasta tocar el botón", [(await textoDe(p, ".gx-pl-resumen"))[0], (await textoDe(p, ".gx-pista"))[0]], ["Se cargan 3 filas · USD 365.50", "No se escribe nada hasta que toques el botón."]);
   eq("el botón dice dónde escribe: «Cargar en la copia de prueba»", await textoDe(p, '[data-action="cp-cargar"]'), ["Cargar en la copia de prueba"]);
@@ -368,7 +370,7 @@ const FILAS_ESPERADAS = [
   const { p, llamadas } = await mundo(base({ aj: { activo: true, activo_desde: hace(20) }, gastos }));
   await abrirRendicion(p); await abrirVentana(p);
   eq("«Sin factura», «Transferencia» y «Otra persona» viajan como los lleva la planilla", llamadas[0].filas.map(f => [f.concepto, f.forma, f.quien, f.factura]), [["Alquiler de sala", "Transferencia", "Ana Pérez", "No"], ["Almuerzo del equipo", "Efectivo", "Otra persona", "Sí"]]);
-  eq("y la tabla los muestra en sus columnas (Forma de pago, ¿Quién pagó?, Factura)", (await resumenFilas(p)).map(f => f.slice(11, 14)), [["Transferencia", "Ana Pérez", "No"], ["Efectivo", "Otra persona", "Sí"]]);
+  eq("y la tabla los muestra en sus columnas (Forma de pago, ¿Quién pagó?, Factura)", (await resumenFilas(p)).map(f => f.slice(9, 12)), [["Transferencia", "Ana Pérez", "No"], ["Efectivo", "Otra persona", "Sí"]]);
   await p.close();
 }
 
@@ -446,11 +448,16 @@ const FILAS_ESPERADAS = [
   const { p, errores } = await mundo(base({ aj: { activo: true, activo_desde: hace(20) } }), { viewport: { width: 390, height: 800 } });
   await abrirRendicion(p);
   await p.click('[data-action="cp-abrir"]'); await p.waitForSelector("#cargaPlanillaOverlay:not([hidden])"); await hasta(p, () => !!document.querySelector(".gx-pl-tabla"));
-  const m = await p.evaluate(() => { const tr = document.querySelector(".gx-pl-tabla tbody tr"), td = tr.querySelector("td:nth-child(3)"), r = document.querySelector("#cargaPlanillaOverlay .modal").getBoundingClientRect();
-    return { tr: getComputedStyle(tr).display, td: getComputedStyle(td).display, etiqueta: getComputedStyle(td, "::before").content, vacioOculto: getComputedStyle(tr.querySelector("td.vacio")).display, sinDesborde: document.documentElement.scrollWidth <= document.documentElement.clientWidth, cabe: r.right <= innerWidth + 1 && r.left >= -1,
+  const m = await p.evaluate(() => { const tr = document.querySelector(".gx-pl-tabla tbody tr"), k = c => tr.querySelector(`td[data-k="${c}"]`), r = document.querySelector("#cargaPlanillaOverlay .modal").getBoundingClientRect(),
+      y = c => Math.round(k(c).getBoundingClientRect().top), x = c => Math.round(k(c).getBoundingClientRect().left);
+    return { tr: getComputedStyle(tr).display, titulo: getComputedStyle(k("fecha"), "::before").content, sinTituloEnMonto: getComputedStyle(k("monto"), "::before").content, vacioOculto: getComputedStyle(tr.querySelector("td.vacio")).display,
+      // lo que se pidió: aprovechar el ancho. De a tres por renglón (fecha, actividad y tipo; forma de pago, quién pagó y factura) y el estado, el concepto y el monto en un solo renglón arriba.
+      parejas: [y("fecha") === y("actividad") && y("actividad") === y("tipo") && x("actividad") > x("fecha") && x("tipo") > x("actividad"), y("forma") === y("quien") && y("quien") === y("factura") && x("quien") > x("forma") && x("factura") > x("quien"), y("forma") > y("fecha")],
+      arriba: Math.abs(y("moneda") - y("monto")) < 3 && Math.abs(y("monto") - y("concepto")) < 12 && y("concepto") < y("fecha") && x("concepto") > Math.round(tr.querySelector("td.est").getBoundingClientRect().left),
+      corta: tr.getBoundingClientRect().height < 150, sinDesborde: document.documentElement.scrollWidth <= document.documentElement.clientWidth, cabe: r.right <= innerWidth + 1 && r.left >= -1,
       boton: (() => { const b = document.querySelector('[data-action="cp-cargar"]').getBoundingClientRect(); return b.bottom <= innerHeight + 1 && b.height >= 36; })(),
-      montoAlinea: ["start", "left"].includes(getComputedStyle(tr.querySelector("td.n")).textAlign) }; });
-  eq("en el celular cada fila es una tarjeta (los campos vacíos se esconden), cabe en la pantalla y el botón se ve entero", m, { tr: "block", td: "flex", etiqueta: "\"Concepto\"", vacioOculto: "none", sinDesborde: true, cabe: true, boton: true, montoAlinea: true });
+      montoAlinea: ["start", "left"].includes(getComputedStyle(k("monto")).textAlign), altoTarjeta: Math.round(tr.getBoundingClientRect().height) }; });
+  eq("en el celular cada fila es una tarjeta que aprovecha el ancho (estado, concepto y monto en un renglón, los datos de a tres por renglón, los vacíos escondidos), cabe en la pantalla y el botón se ve entero", m, { tr: "flex", titulo: "\"Fecha\"", sinTituloEnMonto: "none", vacioOculto: "none", parejas: [true, true, true], arriba: true, corta: true, sinDesborde: true, cabe: true, boton: true, montoAlinea: true, altoTarjeta: m.altoTarjeta });
   eq("sin errores de página", errores, []);
   await p.close();
 }

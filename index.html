@@ -1227,16 +1227,32 @@
   .gx-pl-carga-acc{ display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
   .gx-planilla{ margin:12px 0; }
   @media (max-width:760px){
+    /* Una tarjeta por fila, aprovechando el ancho: arriba el estado, el concepto y el monto en un solo renglón, y debajo los datos de a tres (de a dos si la pantalla es muy angosta) con su título chico encima. */
     .gx-pl-tabla{ border:0; overflow:visible; }
-    .gx-pl-tabla table, .gx-pl-tabla tbody, .gx-pl-tabla tr, .gx-pl-tabla td{ display:block; }
+    .gx-pl-tabla table, .gx-pl-tabla tbody{ display:block; }
     .gx-pl-tabla thead{ position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
-    .gx-pl-tabla tr{ border:1px solid var(--border); border-radius:var(--radius-sm); padding:8px 10px; margin:0 0 8px; background:var(--card); }
-    .gx-pl-tabla td{ border:0; padding:2px 0; display:flex; gap:8px; text-align:start; white-space:pre-line; }
-    .gx-pl-tabla td::before{ content:attr(data-th); flex:none; width:7.5em; color:var(--text-muted); font-weight:700; }
-    .gx-pl-tabla td.est::before{ content:none; }
+    .gx-pl-tabla tr{ display:flex; flex-wrap:wrap; align-items:baseline; gap:7px 12px; border:1px solid var(--border); border-radius:var(--radius-sm); padding:10px 12px; margin:0 0 8px; background:var(--card); }
+    .gx-pl-tabla td{ display:block; border:0; padding:0; min-width:0; max-width:none; flex:1 1 90px; text-align:start; white-space:pre-line; overflow-wrap:break-word; }
+    .gx-pl-tabla td::before{ content:attr(data-th); display:block; font-size:11.5px; font-weight:700; color:var(--text-muted); margin-bottom:1px; }
     .gx-pl-tabla td.vacio{ display:none; }
-    .gx-pl-tabla td.n{ text-align:start; }   /* la etiqueta «Monto» no se corre a la derecha con el número */
+    .gx-pl-tabla td.n{ text-align:start; }
+    .gx-pl-tabla td.est{ order:1; flex:0 0 auto; }
+    .gx-pl-tabla td.est::before, .gx-pl-tabla td[data-k="moneda"]::before, .gx-pl-tabla td[data-k="monto"]::before, .gx-pl-tabla td[data-k="concepto"]::before{ content:none; }
+    .gx-pl-tabla td[data-k="moneda"]{ order:3; flex:0 0 auto; font-weight:700; }
+    .gx-pl-tabla td[data-k="monto"]{ order:4; flex:0 0 auto; font-weight:700; margin-inline-start:-8px; }
+    .gx-pl-tabla td[data-k="concepto"]{ order:2; flex:1 1 0; font-weight:700; font-size:14.5px; }
+    .gx-pl-tabla td[data-k="fecha"]{ order:6; }
+    .gx-pl-tabla td[data-k="actividad"]{ order:7; }
+    .gx-pl-tabla td[data-k="tipo"]{ order:8; }
+    .gx-pl-tabla td[data-k="forma"]{ order:9; }
+    .gx-pl-tabla td[data-k="quien"]{ order:10; }
+    .gx-pl-tabla td[data-k="factura"]{ order:11; }
+    .gx-pl-tabla td[data-k="obs"]{ order:12; flex:1 1 100%; }
+    .gx-pl-tabla td[data-k=""]{ order:13; flex:1 1 100%; }
+    .gx-pl-tabla tr::after{ content:""; flex:0 0 100%; order:5; height:0; margin-top:-7px; }   /* corta el renglón de arriba (estado, concepto y monto) para que los datos empiecen abajo */
     .gx-pl-tabla tr.ya td:not(.est){ opacity:.55; }
+    .gx-pl-tit small{ display:block; margin:2px 0 0; }
+    .gx-modal-planilla .gx-vopt{ padding:10px; font-size:14.5px; }
   }
   /* «Subir comprobantes» en Android: una hoja que sube desde abajo (el selector de archivos de Android no ofrece la cámara si acepta PDF). Más específico que .modal
      (que viene después en la hoja de estilos) para ganarle el margen, el alto y el borde. */
@@ -26518,11 +26534,17 @@ async function deshacerCargaDePlanilla(id){
 const nombreDeEstadoDeFila = e => e === "ya-cargada" ? [t("Ya cargada","Already loaded","Já carregada","כבר נטענה"), "neutro"] : e === "parecida" ? [t("Ya está","Already there","Já está","כבר קיימת"), "aviso"] : [t("Nueva","New","Nova","חדשה"), "bien"];
 const explicacionDeEstadoDeFila = e => e === "ya-cargada" ? t("Toldot ya la cargó. No se vuelve a escribir.","Toldot already loaded it. It isn't written again.","O Toldot já a carregou. Não é escrita de novo.","Toldot כבר טען אותה. היא לא נכתבת שוב.")
   : e === "parecida" ? t("Ya hay una fila con la misma fecha, monto y concepto. No se escribe.","There's already a row with the same date, amount and concept. It isn't written.","Já há uma linha com a mesma data, valor e conceito. Não é escrita.","כבר יש שורה עם אותו תאריך, סכום ותיאור. היא לא נכתבת.") : "";
+// Qué columna es cada una, por el título de la planilla (para ubicarla en la tarjeta del celular).
+const CLAVE_DE_COLUMNA = { "fecha": "fecha", "concepto": "concepto", "actividad": "actividad", "tipo": "tipo", "moneda": "moneda", "monto": "monto", "forma de pago": "forma", "¿quién pagó?": "quien", "factura": "factura", "observaciones": "obs" };
+const claveDeColumna = c => CLAVE_DE_COLUMNA[String(c || "").trim().toLowerCase()] || "";
+// «Cuenta» y «Procesado» no se escriben nunca (quedan vacías en la planilla; decidido con el usuario el 3/12/2026): en la vista no hacen falta.
+const COLUMNAS_SIN_VISTA = new Set(["cuenta", "procesado"]);
 function renderGrupoDePlanilla(g){
-  const encabezado = g.cabecera.map(c => `<th scope="col">${esc(c)}</th>`).join("");
+  const ver = i => !(COLUMNAS_SIN_VISTA.has(String(g.cabecera[i] || "").trim().toLowerCase()) && g.filas.every(f => !f.celdas[i]));
+  const encabezado = g.cabecera.map((c, i) => ver(i) ? `<th scope="col">${esc(c)}</th>` : "").join("");
   const filas = g.filas.map(f => {
     const [txt, cls] = nombreDeEstadoDeFila(f.estado), expl = explicacionDeEstadoDeFila(f.estado);
-    const celdas = f.celdas.map((c, i) => `<td data-th="${esc(g.cabecera[i] || "")}" class="${c === "" ? "vacio" : /^-?[\d,]+\.\d\d$/.test(c) ? "n" : c.length <= 16 && !/\s/.test(c) ? "c" : ""}">${esc(c)}</td>`).join("");
+    const celdas = f.celdas.map((c, i) => !ver(i) ? "" : `<td data-th="${esc(g.cabecera[i] || "")}" data-k="${claveDeColumna(g.cabecera[i])}" class="${c === "" ? "vacio" : /^-?[\d,]+\.\d\d$/.test(c) ? "n" : c.length <= 16 && !/\s/.test(c) ? "c" : ""}">${esc(c)}</td>`).join("");
     return `<tr class="${f.estado === "nueva" ? "" : "ya"}"><td class="est" data-th="${esc(t("Estado","Status","Estado","סטטוס"))}"><span class="gx-chip gx-${cls}"${expl ? ` title="${esc(expl)}"` : ""}>${esc(txt)}</span></td>${celdas}</tr>`;
   }).join("");
   return `<div class="gx-pl-grupo"><h3 class="admin-h3 gx-pl-tit">${t("Solapa {s}","Tab {s}","Aba {s}","לשונית {s}",{ s: esc(g.solapa) })} <small>${esc(g.copia === "se-crea" || g.copia === "existe" ? t("copia de prueba de «{n}»","test copy of “{n}”","cópia de teste de «{n}»","העתק ניסיון של «{n}»",{ n: g.planilla }) : g.planilla)} · ${t("seguiría en la fila {n}","it would continue at row {n}","continuaria na linha {n}","יימשך בשורה {n}",{ n: g.desde })}</small></h3>
