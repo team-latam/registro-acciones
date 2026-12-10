@@ -1056,7 +1056,12 @@ for(const [quien, nombre, gastos, rotulo] of [[ANA.email, ANA.name, { prendido: 
   await p.click("#confirmCancel"); await p.waitForTimeout(100);
   eq("…y si no, sigue en la lista con lo escrito", await p.$eval("#gxL_gx8_monto", e => e.value), "15.00");
   // «La misma moneda a todos».
-  await p.fill("#gxListaMoneda", "brl"); await p.click('[data-action="gastos-lista-moneda"]'); await p.waitForTimeout(100);
+  // Con un aviso de la base que redibuja la pantalla entre escribir y tocar «Poner a todos» (en GitHub pasó solo, por lento).
+  await p.fill("#gxListaMoneda", "brl");
+  await p.evaluate(() => { const g = window.__sb.tablas.gastos[0]; window.__sb.emitir("gastos", "UPDATE", { ...g }); });
+  await p.waitForTimeout(150);
+  eq("lo escrito en «La misma moneda a todos» sobrevive a un dibujado", await p.$eval("#gxListaMoneda", e => e.value), "brl");
+  await p.click('[data-action="gastos-lista-moneda"]'); await p.waitForTimeout(100);
   await p.click('[data-action="gastos-lista-vista"][data-vista="foto"]');
   eq("«La misma moneda a todos» la pone en cada fila", await p.$$eval('.gx-lfila input[data-glista$=":moneda"]', l => l.map(e => e.value)), ["BRL", "BRL"]);
   // «Marcar todos»: una casilla en la misma columna que las de las filas.

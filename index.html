@@ -18462,6 +18462,9 @@ document.addEventListener("pointerdown", e => {
   cerrarSelector(false);
 }, true);
 document.addEventListener("input", e => { if(e.target && e.target.id === "selBuscar") filtrarSelector(e.target.value); });
+// «La misma moneda a todos» de «Revisar en lista»: lo escrito vive en la lista, no solo en el campo. Un dibujado entre escribir y tocar
+// «Poner a todos» (un aviso de la base que llega en ese momento) lo borraba y el botón no hacía nada (falló en GitHub el 10/12/2026).
+document.addEventListener("input", e => { if(e.target && e.target.id === "gxListaMoneda" && gastosLista) gastosLista.monedaTodos = e.target.value; });
 // Teclas: flechas, Enter, Escape (antes que cualquier otro: no cierra la ventana del gasto) y Tab.
 document.addEventListener("keydown", e => {
   const t0 = e.target;
@@ -29762,7 +29765,7 @@ function renderListaDeGastos(rid){
         </div>
         ${lista.length > 1 ? `<div class="gx-ltodas">
           <label class="gx-campo"><span class="gx-et">${t("La misma moneda a todos","The same currency for all","A mesma moeda para todos","אותו מטבע לכולן")}</span>
-            <input type="text" class="gx-moneda" id="gxListaMoneda" autocomplete="off" aria-autocomplete="list" aria-haspopup="listbox" maxlength="3" placeholder="ARS"></label>
+            <input type="text" class="gx-moneda" id="gxListaMoneda" autocomplete="off" aria-autocomplete="list" aria-haspopup="listbox" maxlength="3" placeholder="ARS" value="${esc(L.monedaTodos || "")}"></label>
           <button type="button" class="btn-secondary" data-action="gastos-lista-moneda">${t("Poner a todos","Apply to all","Aplicar a todos","להחיל על כולן")}</button>
         </div>` : ""}
       </div>` : ""}
@@ -31739,7 +31742,7 @@ const GASTOS_ACCIONES = {
   "gastos-lista-guardar": async () => guardarListaDeGastos(),
   "gastos-lista-moneda": async () => {
     const L = gastosLista, x = document.getElementById("gxListaMoneda");
-    const m = String((x && x.value) || "").trim().toUpperCase();
+    const m = String((x && x.value) || (L && L.monedaTodos) || "").trim().toUpperCase();
     if(!L || !/^[A-Z]{3}$/.test(m)){ if(x){ x.setAttribute("aria-invalid", "true"); x.focus(); } return; }
     gastosParaLista(L.rid).forEach(g => { const f = filaDeLista(g); f.d.moneda = m; f.tocado = true; f.dudas = (f.dudas || []).filter(k => k !== "moneda");
       if(!f.marcadoAMano) f.marcado = filaCompleta(f.d) && !f.dudas.length; });
