@@ -145,6 +145,8 @@ function consulta(tabla){
         if(estado.fallo && q.op !== "select") return { data: null, error: { code: estado.fallo === true ? "42501" : String(estado.fallo),
           message: estado.mensajeFallo || (estado.fallo === true || estado.fallo === "42501" ? 'new row violates row-level security policy for table "' + q.tabla + '"' : "error de la base") } };
         if(estado.falloLectura && q.op === "select") return { data: null, error: { code: "", message: "TypeError: Failed to fetch" } };
+        //   falloRed      las operaciones de esa lista (["delete"], por ejemplo) fallan como sin red, con el texto de Safari
+        if(Array.isArray(estado.falloRed) && estado.falloRed.includes(q.op)) return { data: null, error: { code: "", message: "TypeError: Load failed" } };
         //   falloLecturaDe  solo fallan las lecturas de las tablas que empiezan así (por ejemplo "gastos")
         if(estado.falloLecturaDe && q.op === "select" && String(q.tabla).startsWith(estado.falloLecturaDe)) return { data: null, error: { code: "", message: "TypeError: Failed to fetch" } };
         return ejecutar(q); }).then(ok, mal); },
@@ -549,7 +551,11 @@ export function createClient(url, clave){
     storage: { from(){ return {
       createSignedUrls: async rutas => ({ error: null, data: ((estado.firmadas = estado.firmadas || []).push(...rutas), rutas).map(r => ({ path: r, error: null,
         signedUrl: url + "/storage/v1/object/sign/adjuntos/" + r + "?token=prueba" })) }),
-      upload: async (ruta, blob) => { estado.subidas.push([ruta, blob.type]); return { error: null }; },
+      // falloSubida: true, cada subida falla como sin red; un número, las próximas N (y después andan).
+      upload: async (ruta, blob) => {
+        if(estado.falloSubida){ estado.subidasFallidas = (estado.subidasFallidas || 0) + 1; if(typeof estado.falloSubida === "number") estado.falloSubida--;
+          return { error: { message: "Load failed" } }; }
+        estado.subidas.push([ruta, blob.type]); return { error: null }; },
       remove: async rutas => { estado.borradas.push(...rutas); return { error: null }; },
       list: async () => ({ data: [], error: null }),
       download: async ruta => { estado.descargas = (estado.descargas || 0) + 1; return /rota/.test(ruta) ? { data: null, error: { message: "Object not found" } } : { data: new Blob(["contenido de " + ruta]), error: null }; },

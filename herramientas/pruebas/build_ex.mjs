@@ -14,8 +14,9 @@ const bloque = src.slice(ini, fin);
 const fotoSegura = (src.match(/\nfunction fotoSegura\(url\)\{[\s\S]*?\n\}\n/) || [""])[0];
 if(!fotoSegura) throw new Error("no se encontró fotoSegura");
 // El texto de un error del servidor pasa por detalleDeError (T5, 28/10/2026): la de verdad.
-const detalleDeError = (src.match(/\nfunction detalleDeError\(err, conCodigo\)\{[\s\S]*?\n\}\n/) || [""])[0];
-if(!detalleDeError) throw new Error("no se encontró detalleDeError");
+// Con esCorteDeRed, que decide si fue la red (10/12/2026: lo usan también los reintentos de la subida de comprobantes).
+const detalleDeError = ["esCorteDeRed", "detalleDeError"].map(n => (src.match(new RegExp("\\nfunction " + n + "\\([^)]*\\)\\{[\\s\\S]*?\\n\\}\\n")) || [""])[0]).join("");
+if(!/function esCorteDeRed/.test(detalleDeError) || !/function detalleDeError/.test(detalleDeError)) throw new Error("no se encontró detalleDeError (o esCorteDeRed)");
 // La rama nueva del dispatcher
 const a1 = src.indexOf('    "delete-former-member": async (el, e, action, postId) => {');
 const a2 = src.indexOf('    "revoke-access": async (el, e, action, postId) => {');

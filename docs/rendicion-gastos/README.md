@@ -1,5 +1,13 @@
 # Gastos y rendiciones — el módulo nuevo (en construcción)
 
+> **10/12/2026 (en la rama, espera el OK del usuario con capturas):** un comprobante que no sube por un corte de red ya no se pierde.
+> El usuario subió una tanda desde el iPhone y uno falló con «no hay conexión a internet»; el cartel solo ofrecía «Listo». Ahora un corte
+> corto se reintenta solo (a los 2 y a los 5 s); lo que no subió queda en el cartel con **«Reintentar»**; y el gasto que quedó a medias (la
+> fila se creó, el archivo no llegó y sin red tampoco se pudo borrar) lo dice en su fila y **se completa al volver a subir el mismo
+> archivo**, en vez de «ya estaba cargado». Prueba: `herramientas/pruebas/gastos_subida_cortada_test.mjs` (23 comprobaciones; 13 fallan con
+> el código de antes). El mismo día, fuera del módulo y ya en `main`: la app que «se trababa» en el celular al volver de otra app (ver
+> `herramientas/auditoria/RECURRENTES.md`, 10/12/2026).
+
 > **25/11/2026 (pruebas de la base, sin tocar el esquema):** el rompe-código sobre `27-gastos.sql` pasó de 71 % a **95 %** de roturas detectadas con cuatro archivos
 > de prueba nuevos (`71-gastos-limites`, `71-gastos-quien-puede`, `71-gastos-funciones`, `71-gastos-avisos`: 562 comprobaciones; la base entera tiene 1.925). Detalle y qué
 > queda sin cubrir (todo equivalente) en `docs/AUDITORIA.md`, H11. Y dos hallazgos para cuando se siga con el módulo: `f.pendiente` de `cuentaDe` (en `index.html`) se calcula

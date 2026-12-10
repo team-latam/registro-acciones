@@ -856,3 +856,22 @@ Y dos copias a la vez de lo mismo (dos pestañas, dos aparatos) se prueban con u
 **Una prueba que solo falla ciertos días del mes** (1/12/2026). `gastos_test` esperaba un orden de rendiciones que valía todos los días salvo el 1 y el 2 de cada mes: los datos de mentira ponen la rutina «del mes» en el día 1 y la visita de ejemplo en «hace 2 días», y esos dos días la rutina queda más nueva. La app ordenaba bien; el que estaba mal era el orden esperado. Pasó a GitHub con la suite en verde el 30/11 y falló el 1/12. *Regla:* cuando un dato de prueba se arma con «el primer día de este mes», «el mes pasado» o «hace N días», la prueba que lo compara con otro dato relativo calcula lo esperado con la misma regla (o fija el «ahora»: `AHORA_FIJO` en `app_de_mentira.mjs`), y al cambiar de mes se corre la suite entera, no solo la rápida.
 Y una cosa más de la misma tanda (2/12): **una prueba hecha con la sesión iniciada no prueba lo que verá un servidor.** La URL del puente «andaba» en una ventana de incógnito porque se había iniciado sesión ahí; Toldot y GitHub recibían la pantalla de inicio de sesión (401). Lo que debe andar para un servidor se prueba como un servidor (sin cookies ni sesión: `curl`, o la revisión del workflow), y cuando no hay forma de probarlo desde la sesión, se hace que el propio paso cuente qué le contestaron (códigos y tipos, nunca la clave): así se encontró en un solo intento.
 
+
+## Agregado al arreglar «la app se traba» en el iPhone (10/12/2026)
+
+**La página trabada en el celular: toques que se juntan y llegan de golpe.** Pasó el 10/10/2026 (el menú «Más» se quedaba abierto sin
+pasar nada: dibujar la pantalla nueva tardaba cientos de milisegundos, `PANTALLA_PESADA`) y otra vez el 10/12/2026: en la grabación del
+usuario el menú «Más» se abría y se cerraba solo, a veces en un solo cuadro (30 ms: ningún dedo toca dos veces tan rápido). *Por qué:* el
+iPhone corta la conexión al pasar a otra app y el wifi falla un segundo; al volver, los 19 canales en vivo se suscriben de nuevo y cada
+tabla se recarga. Cada recarga entregaba la lista entera **aunque llegara igual**, y la vista se redibujaba: con mil actividades y el
+procesador de un celular, once dibujados en 2,4 s. *Se detecta:* no con los datos de prueba de siempre (pocos y sin reconexiones): se
+mide con mil actividades, `cpu: 4` y volviendo a avisar `SUBSCRIBED` a todos los canales (`PerformanceObserver` de `longtask`). *Regla:*
+lo que llega del servidor sin cambios no redibuja nada (`enVivo` compara con la última carga entregada; `sb_test`, «Volver a conectarse
+sin que nada haya cambiado»). Un parpadeo o un «no responde» en una grabación de celular se mira cuadro por cuadro (`ffmpeg -vf fps=30`):
+un cambio que dura un cuadro es una fila de toques, no un toque.
+
+**Un error de red que deja algo a medias y lo «repetido» que lo esconde.** Subir un comprobante es crear la fila y después subir el
+archivo; si la red se cortaba en el medio, borrar la fila también fallaba y quedaba un gasto sin archivo. Volver a subir el mismo
+archivo decía «ya estaba cargado» (la huella ya estaba) y nunca lo completaba. *Regla:* una operación en dos pasos con un control de
+«ya existe» tiene que reconocer su propia mitad y completarla, y un corte de red se reintenta antes de darlo por perdido
+(`gastos_subida_cortada_test`, con `falloSubida` y `falloRed` del Supabase de mentira).

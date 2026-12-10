@@ -1325,6 +1325,7 @@
   .gx-subida{ background:var(--ok-bg); border:1px solid var(--ok-border); color:var(--ok-text); border-radius:var(--radius-md); padding:10px 14px; margin-bottom:12px; font-size:13.5px; font-weight:600; }
   .gx-subida-mal{ background:var(--warn-bg); border-color:var(--warn-border); color:var(--warn-text); }
   .gx-sub-det{ font-weight:400; font-size:12.5px; margin-top:4px; overflow-wrap:anywhere; }
+  .gx-sub-botones{ display:flex; flex-wrap:wrap; gap:4px 18px; margin-top:6px; }
   .gx-sub-lector{ margin-top:6px; }
   /* Las herramientas de una rendición, juntas arriba de sus gastos: revisar en lista y subir más. */
   .gx-herr{ display:flex; align-items:center; gap:8px 12px; flex-wrap:wrap; margin:0 0 12px; }
@@ -10935,6 +10936,13 @@ function crearSupabaseStore(sb, opciones = {}){
         revienta(await sb.from("gastos").delete().eq("id", id));
         await Promise.all([refrescar("gastos", id), recargarTabla("gastos_comentarios")]);
       },
+      // El gasto propio de ese comprobante (por su huella), leído de la base: si la red se cortó justo después de crear la
+      // fila, la lista de la pantalla todavía no lo tiene (ver subirComprobantes).
+      async porHuella(autor, hash){
+        const { data, error } = await sb.from("gastos").select("*").eq("autor", autor).eq("archivo_hash", hash).maybeSingle();
+        if(error) throw error;
+        return data ? aObjeto(data) : null;
+      },
       // Una rendición vacía (la base deja solo la propia, abierta y sin gastos; el admin fijo, cualquiera vacía).
       async borrarRendicion(id){
         revienta(await sb.from("gastos_rendiciones").delete().eq("id", id));
@@ -13099,9 +13107,14 @@ function renderFatalError(msg){ fatalError = msg; render(); }
 // security policy…». Los tres casos de siempre se dicen simple: sin conexión, sin permiso, sesión vencida.
 // Cualquier otro error sigue mostrando lo que dijo la base (código o mensaje): no se esconde nada.
 // `conCodigo`: los avisos que ya mostraban el código de la base (`err.code||err.message`) lo siguen mostrando.
+// Un error que es la red que se cortó (cada navegador lo dice a su manera: «Load failed» es el de Safari).
+function esCorteDeRed(err){
+  const msg = String((err && err.message) || err || "");
+  return (typeof navigator !== "undefined" && navigator.onLine === false) || /failed to fetch|networkerror|network request failed|load failed|fetch failed|err_internet/i.test(msg);
+}
 function detalleDeError(err, conCodigo){
   const msg = String((err && err.message) || err || ""), code = String((err && err.code) || ""), status = err && (err.status || err.statusCode);
-  if((typeof navigator !== "undefined" && navigator.onLine === false) || /failed to fetch|networkerror|network request failed|load failed|fetch failed|err_internet/i.test(msg))
+  if(esCorteDeRed(err))
     return t("no hay conexión a internet","there's no internet connection","não há conexão com a internet","אין חיבור לאינטרנט");
   if(code === "PGRST301" || status === 401 || /jwt expired|invalid jwt|refresh token/i.test(msg))
     return t("venció tu sesión: volvé a entrar","your session expired: sign in again","sua sessão expirou: entre de novo","תוקף ההתחברות פג: היכנס/י שוב");
@@ -28612,6 +28625,19 @@ function nombreDeFoto(f){
   const nombre = `Foto ${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}.${p2(d.getMinutes())}.${p2(d.getSeconds())}.${ext}`;
   try{ return new File([f], nombre, { type: f.type, lastModified: f.lastModified }); }catch(e){ return f; }
 }
+// Un corte de red (el wifi del celular que se va un segundo) no hace fallar la subida: se intenta dos veces más, a los
+// 2 y a los 5 segundos (10/12/2026). Cualquier otro error (sin permiso, un archivo que la base no acepta) falla enseguida.
+async function conReintentos(fn, esperas = [2000, 5000]){
+  for(let i = 0; ; i++){
+    try{ return await fn(); }
+    catch(err){
+      if(i >= esperas.length || !esCorteDeRed(err)) throw err;
+      await new Promise(r => setTimeout(r, esperas[i]));
+    }
+  }
+}
+// El gasto, si es uno propio que quedó sin su archivo y todavía se puede completar.
+const gastoAMedias = g => g && !g.archivo && g.archivoHash && gastoEditable(g) && g.estado === "borrador" ? g : null;
 // Uno por uno: primero la fila (la base deja subir a la carpeta de un gasto
 // que ya es tuyo), después el archivo y al final su ruta. Si el archivo no
 // sube, la fila se borra: no queda un gasto sin comprobante a medias.
@@ -28631,7 +28657,7 @@ async function subirComprobantes(files, destino){
   }
   const lista = [...files];
   const sirve = f => /^image\//.test(f.type) || f.type === "application/pdf" || /\.pdf$/i.test(f.name);
-  const s = gastosSubida = { total: lista.length, hechos: 0, repetidos: [], fallas: [], movidos: {}, corriendo: true };
+  const s = gastosSubida = { total: lista.length, hechos: 0, repetidos: [], fallas: [], movidos: {}, corriendo: true, destino: destino || null };
   // Subiendo a una rutina mía, cada comprobante va a la rutina de su mes (la fecha del nombre del archivo), si
   // esa no se mandó todavía: así se pueden subir los de varios meses juntos (lo pidió el usuario el 18/11).
   const rd = destino && rendicionPorId(destino), mesDestino = rd && rd.rutinaMes && rd.autor === miCorreo() ? String(rd.rutinaMes).slice(0, 7) : null;
@@ -28658,7 +28684,10 @@ async function subirComprobantes(files, destino){
     try{
       const buf = await f.arrayBuffer();
       const hash = await huellaDe(buf);
-      if(huellas.has(hash)){ s.repetidos.push(f.name); continue; }
+      // Un gasto que quedó a medias (la fila se creó pero el archivo no llegó, y sin red tampoco se pudo borrar):
+      // volver a subir el mismo archivo lo completa, en vez de decir «ya estaba cargado» (10/12/2026).
+      let aMedias = huellas.has(hash) ? gastoAMedias(gastosDatos ? gastosDatos.gastos.find(g => g.autor === miCorreo() && g.archivoHash === hash) : null) : null;
+      if(huellas.has(hash) && !aMedias){ s.repetidos.push(f.name); continue; }
       const esPdf = f.type === "application/pdf" || /\.pdf$/i.test(f.name);
       let dataUrl = await readFileAsDataUrl(f);
       let vistaPdf = null;
@@ -28671,25 +28700,36 @@ async function subirComprobantes(files, destino){
       const sug = sugerirDeNombre(f.name);
       const tipo = sug.concepto ? tipoDeConcepto(sug.concepto) : null;
       if(tipo && sug.lectura) sug.lectura.campos.push("tipo");
-      let id;
-      const rid = await destinoDe(sug.fecha);
-      try{
-        id = await store.gastos.crear({ rendicionId: rid, estado: "borrador", fecha: sug.fecha, concepto: sug.concepto, tipo,
+      let id = aMedias && aMedias.id, nuevo = false;
+      const rid = aMedias ? aMedias.rendicionId : await destinoDe(sug.fecha);
+      if(!id) try{
+        id = await conReintentos(() => store.gastos.crear({ rendicionId: rid, estado: "borrador", fecha: sug.fecha, concepto: sug.concepto, tipo,
           moneda: "USD", rendidoMoneda: "USD", pago: "persona", archivoNombre: String(f.name).slice(0, 200),
-          archivoTipo: esPdf ? "application/pdf" : "image/jpeg", archivoHash: hash, lectura: sug.lectura });
+          archivoTipo: esPdf ? "application/pdf" : "image/jpeg", archivoHash: hash, lectura: sug.lectura }));
+        nuevo = true;
       }catch(err){
         if(rid !== (destino || null) && s.movidos[sug.fecha.slice(0, 7)]) s.movidos[sug.fecha.slice(0, 7)]--;
-        if(err && err.code === "23505"){ s.repetidos.push(f.name); continue; }
-        throw err;
+        if(!err || err.code !== "23505") throw err;
+        // Ya hay un gasto con ese archivo. Si quedó sin el archivo (el pedido llegó a la base pero la respuesta se perdió
+        // con la red), se completa ese.
+        aMedias = gastoAMedias(await store.gastos.porHuella(miCorreo(), hash).catch(() => null));
+        if(!aMedias){ s.repetidos.push(f.name); continue; }
+        id = aMedias.id;
       }
       huellas.add(hash);
-      try{ await store.gastos.subirComprobante(id, dataUrl, f.name, vistaPdf); }
-      catch(err){ await store.gastos.borrar(id).catch(() => {}); huellas.delete(hash); if(rid !== (destino || null) && s.movidos[sug.fecha.slice(0, 7)]) s.movidos[sug.fecha.slice(0, 7)]--; throw err; }
+      try{ await conReintentos(() => store.gastos.subirComprobante(id, dataUrl, f.name, vistaPdf)); }
+      catch(err){
+        // El que se creó recién se borra (no queda un gasto sin comprobante); si tampoco se puede borrar, queda a medias
+        // y volver a subir el archivo lo completa.
+        if(nuevo){ await store.gastos.borrar(id).catch(() => {}); huellas.delete(hash); if(rid !== (destino || null) && s.movidos[sug.fecha.slice(0, 7)]) s.movidos[sug.fecha.slice(0, 7)]--; }
+        throw err;
+      }
       s.hechos++;
       encolarLectura(esPdf ? { id, nombre: f.name, pdf: new Uint8Array(buf) } : { id, nombre: f.name, imagen: dataUrl });
     }catch(err){
       console.error("No se pudo subir un comprobante:", err);
-      s.fallas.push({ nombre: f.name, error: detalleDeError(err) });
+      // El archivo queda a mano (mientras la página esté abierta) para «Reintentar».
+      s.fallas.push({ nombre: f.name, error: detalleDeError(err), archivo: f });
     }
     render();
   }
@@ -28739,7 +28779,7 @@ function renderSubida(){
       ${s.corriendo ? "" : s.fallas.map(x => `<div class="gx-sub-det">${esc(x.nombre)}: ${esc(x.error)}</div>`).join("")}
       ${!s.corriendo && s.repetidos.length ? `<div class="gx-sub-det">${esc(t("Ya estaban cargados: {l}","Already uploaded: {l}","Já estavam carregados: {l}","כבר הועלו: {l}",{ l: s.repetidos.join(", ") }))}</div>` : ""}
       ${renderEstadoDelLector()}
-      ${s.corriendo || leyendo ? "" : `<button type="button" class="gx-link" data-action="gastos-subida-cerrar">${t("Listo","Done","Pronto","סיום")}</button>`}
+      ${s.corriendo || leyendo ? "" : `<div class="gx-sub-botones">${s.fallas.some(x => x.archivo) ? `<button type="button" class="gx-link" data-action="gastos-subida-reintentar">↻ ${t("Reintentar","Try again","Tentar de novo","לנסות שוב")}</button>` : ""}<button type="button" class="gx-link" data-action="gastos-subida-cerrar">${t("Listo","Done","Pronto","סיום")}</button></div>`}
     </div>`;
 }
 
@@ -29407,6 +29447,7 @@ function renderFilaGasto(g, sel){
           g.pago === "organizacion" ? esc(t("pagó: Organización","paid by: Organization","pagou: Organização","שילם/ה: הארגון"))
             : g.pago === "otro" ? esc(t("pagó: {n}","paid by: {n}","pagou: {n}","שילם/ה: {n}",{ n: g.pagoQuien ? nombreQuePago(g.pagoQuien) : t("otra persona","someone else","outra pessoa","מישהו/י אחר/ת") })) : ""].filter(Boolean).join(" · ")}</small>
         ${g.estado === "borrador" && gastosSinLeer.has(g.id) ? `<small class="gx-sin-leer">${t("No se pudo leer: completalo a mano.","Couldn't be read: fill it in by hand.","Não foi possível ler: complete à mão.","לא ניתן היה לקרוא: מלאו ידנית.")}</small>` : ""}
+        ${gastoAMedias(g) ? `<small class="gx-sin-leer">⚠️ ${t("El archivo no terminó de subir: volvé a subirlo.","The file didn't finish uploading: upload it again.","O arquivo não terminou de enviar: envie de novo.","הקובץ לא סיים לעלות: העלו אותו שוב.")}</small>` : ""}
         ${chipDeDestino(g)}
       </span>
       <span class="gx-f-der">
@@ -31660,6 +31701,15 @@ const GASTOS_ACCIONES = {
   // El selector de archivos se abre en el mismo toque (si no, el navegador lo frena); la rendición se abre al subir.
   "gastos-destino-elegir": async el => { const D = gastosDestino; if(!D || D.vinculo === "-") return; pedirComprobantes({ vinculo: D.vinculo }, el, () => { gastosDestino = null; render(); }); },
   "gastos-subida-cerrar": async () => { gastosSubida = null; if(lectorEstado && !lectorEstado.corriendo) lectorEstado = null; render(); },
+  // Los que no subieron, otra vez, al mismo lugar (los archivos siguen en memoria mientras la página esté abierta).
+  "gastos-subida-reintentar": async () => {
+    const s = gastosSubida;
+    if(!s || s.corriendo) return;
+    const files = s.fallas.map(x => x.archivo).filter(Boolean);
+    if(!files.length) return;
+    await subirComprobantes(files, s.destino);
+    const x = document.querySelector('[data-action="gastos-subida-reintentar"], [data-action="gastos-subida-cerrar"]'); if(x) x.focus();
+  },
   "gastos-abrir-rendicion": async el => { gastosAbierta = el.dataset.id; gastosTotal = null; gastosLista = null; gastosListaAviso = ""; render(); scrollToTop(); },
   "gastos-volver": async () => { if(!await soltarLista()) return; const id = gastosAbierta; gastosAbierta = null; gastosTotal = null; gastosLista = null; gastosListaAviso = ""; gastosSel = null; render();
     const x = id && document.querySelector(`[data-action="gastos-abrir-rendicion"][data-id="${CSS.escape(id)}"]`); if(x) x.focus(); },
