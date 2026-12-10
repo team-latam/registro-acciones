@@ -115,6 +115,9 @@ const b = await abrirNavegador();
   eq("repetición: la tarjeta dice el día de la que se viene",
      await p.$eval("#eventCardBody .ev-when", e => e.textContent.includes("🔁")), true);
   await p.click('#eventCardBody [data-action="event-card-calendario"]');
+  // Un aviso de la base que redibuja la pantalla justo después (en GitHub pasaba solo, por lento, y la marca se perdía: 10/12/2026).
+  await p.evaluate(() => new Promise(ok => { const x = window.__sb.tablas.posts.find(q => q.id === "semanal"); window.__sb.emitir("posts", "UPDATE", { ...x });
+    requestAnimationFrame(() => requestAnimationFrame(ok)); }));
   // Se espera a que el Calendario dibuje la fecha de destino (con 500 ms fijos, en GitHub a veces se leía antes: falló en main el 2/12/2026).
   // Si nunca aparece no se cuelga: se lee igual y la comprobación falla por lo que corresponde.
   await p.waitForSelector(".cal-cell.cal-destino", { timeout: 8000 }).catch(() => {});

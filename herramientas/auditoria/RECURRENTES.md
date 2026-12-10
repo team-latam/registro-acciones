@@ -875,3 +875,12 @@ archivo; si la red se cortaba en el medio, borrar la fila también fallaba y que
 archivo decía «ya estaba cargado» (la huella ya estaba) y nunca lo completaba. *Regla:* una operación en dos pasos con un control de
 «ya existe» tiene que reconocer su propia mitad y completarla, y un corte de red se reintenta antes de darlo por perdido
 (`gastos_subida_cortada_test`, con `falloSubida` y `falloRed` del Supabase de mentira).
+
+**Lo que vive solo en la pantalla y un dibujado que llega en el medio** (10/12/2026, tres veces el mismo día en GitHub). Lo escrito en
+«La misma moneda a todos», la moneda elegida con la lista abierta (se elegía en el campo viejo, ya fuera de la página) y la marca del día
+al «Ver calendario» (una clase puesta a mano después de dibujar) se perdían si un aviso de la base redibujaba la vista justo ahí. Ya había
+pasado con la ventana del gasto (K2, 30/11) y con «Ver calendario» el 2/12 (se le alargó la espera a la prueba: no alcanzaba). *Regla:* lo
+que la persona escribió o eligió, y lo que la app marca «por un momento», vive en el estado y se vuelve a poner al dibujar; un control que
+guarda un elemento (`selEstado.el`) lo busca de nuevo (`vigente`). *Se detecta:* la prueba manda un `__sb.emitir(...)` y espera dos cuadros
+**en el momento justo** (entre escribir y tocar, con la lista abierta, después de saltar a la fecha): así falla siempre con el código roto,
+no solo cuando GitHub va lento.

@@ -13260,6 +13260,7 @@ function render(){
   syncDateFieldOpenState();
   syncOccPopState();
   syncRecurPopState();
+  remarcarDestinoDelCalendario();
   bjMarcarTodas();
   if(focusSel){
     let el = null;
@@ -18413,8 +18414,10 @@ function elegirEnSelector(valor, conFoco = true){
   const S = selEstado;
   if(!S) return;
   cerrarSelector(false);
-  const el = S.el;
-  if(!el.isConnected) return;
+  // Si la pantalla se volvió a dibujar con la lista abierta (un aviso de la base), el campo es el nuevo, con el mismo id: antes se
+  // elegía en el viejo, ya fuera de la página, y no pasaba nada (falló en GitHub el 10/12/2026, la moneda de «Anotar plata recibida»).
+  const el = vigente(S.el);
+  if(!el) return;
   el.value = valor;
   el.dispatchEvent(new Event("input", { bubbles: true }));
   el.dispatchEvent(new Event("change", { bubbles: true }));
@@ -22400,6 +22403,17 @@ function cerrarCalIr(volver){
   render();
   if(volver) enfocarComo(document.querySelector('[data-action="cal-ir-abrir"]'), null, false);
 }
+// El día marcado al llegar a una fecha dura lo que su animación (2,2 s). Si en ese rato la pantalla se vuelve a dibujar (un aviso de
+// la base que llega justo), la marca se perdía: sigue en el día nuevo, en el punto de la animación en que iba (10/12/2026; en GitHub,
+// más lento, la prueba de «Ver calendario» no la encontraba: falló en main el 2/12 y el 10/12).
+let calDestino = null;   // { iso, desde }
+function remarcarDestinoDelCalendario(){
+  if(!calDestino) return;
+  const pasado = performance.now() - calDestino.desde;
+  if(pasado >= 2200 || state.view !== "calendario"){ calDestino = null; return; }
+  const celda = document.querySelector(`.cal-cell[data-date="${calDestino.iso}"], .cal-gcol-head[data-date="${calDestino.iso}"]`);
+  if(celda && !celda.classList.contains("cal-destino")){ celda.style.animationDelay = `-${Math.round(pasado)}ms`; celda.classList.add("cal-destino"); }
+}
 // Va a una fecha: cierra, mueve el calendario y marca un momento el día
 // (en el Mes; en el celular además queda elegido, con su lista debajo).
 function calIrA(iso, vista){
@@ -22412,6 +22426,7 @@ function calIrA(iso, vista){
   if(!vista){
     const celda = document.querySelector(`.cal-cell[data-date="${iso}"], .cal-gcol-head[data-date="${iso}"]`);
     if(celda){ celda.classList.add("cal-destino"); celda.scrollIntoView({ block:"nearest" }); }
+    calDestino = celda ? { iso, desde: performance.now() } : null;
   }
 }
 function irAFechaEscrita(){

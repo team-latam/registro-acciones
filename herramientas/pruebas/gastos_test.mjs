@@ -935,8 +935,11 @@ for(const [quien, nombre, gastos, rotulo] of [[ANA.email, ANA.name, { prendido: 
   await p.click('[data-action="gastos-mov-abrir"]'); await p.waitForSelector("#gxMov_moneda");
   await p.click("#gxMov_moneda");
   eq("en la cuenta corriente, la misma lista entera", await hasta(p, () => document.getElementById("selPop").matches(":popover-open") && document.querySelectorAll("#selPop .rp-op:not([hidden])").length >= 26), true);
+  // Con la lista abierta, un aviso de la base redibuja la pantalla (en GitHub pasó solo, por lento): elegir igual tiene que andar.
+  await p.evaluate(() => new Promise(ok => { const g = window.__sb.tablas.gastos[0]; window.__sb.emitir("gastos", "UPDATE", { ...g });
+    requestAnimationFrame(() => requestAnimationFrame(ok)); }));
   await p.click('#selPop [data-sel-valor="ILS"]');
-  eq("…y se elige", await hasta(p, () => document.getElementById("gxMov_moneda").value === "ILS"), true);
+  eq("…y se elige (aunque la pantalla se haya redibujado con la lista abierta)", await hasta(p, () => document.getElementById("gxMov_moneda").value === "ILS"), true);
   eq("sin errores de página", errores, []);
   await p.close();
 }
