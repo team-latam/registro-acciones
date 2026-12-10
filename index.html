@@ -10364,11 +10364,15 @@ function crearSupabaseStore(sb, opciones = {}){
     const traducir = afinar || aObjeto;
     const porClave = new Map();
     let vivo = true, cargado = false, cargando = false, vuelta = 0, reintento = null;
+    // La última carga entera que se entregó, tal como vino de la base. Si la lista cambió después (un aviso, releer una
+    // fila, firmas nuevas), se olvida: la carga siguiente se entrega siempre.
+    let ultimaCarga = null;
     const pendientes = [];              // avisos que llegan mientras se carga
     const porReleer = new Set();        // filas escritas mientras se cargaba
     const armar = alArmar || (l => l);
     const entregar = () => { if(vivo) alCambiar(armar([...porClave.values()])); };
     const aplicar = c => {
+      ultimaCarga = null;
       if(c.eventType === "DELETE"){ porClave.delete(String(c.old && c.old[clave])); return; }
       porClave.set(String(c.new[clave]), traducir(c.new));
     };
@@ -10440,8 +10444,15 @@ function crearSupabaseStore(sb, opciones = {}){
         if(!vivo || mia !== vuelta) return;   // una carga más nueva manda
         if(error) throw error;
         // Antes de entregar nada: los adjuntos de TODAS las filas de una vez.
-        if(firmaAdjuntos) await firmar((data || []).flatMap(rutasDe));
+        const firmadas = firmaAdjuntos ? await firmar((data || []).flatMap(rutasDe)) : 0;
         if(!vivo || mia !== vuelta) return;
+        // Volver a cargar lo mismo que ya estaba en pantalla no se entrega (10/12/2026). Es lo que pasa casi siempre al
+        // reconectarse: el iPhone corta la conexión cuando se va a otra app (elegir un archivo, una captura) o el wifi
+        // falla un segundo, y al volver las ~19 tablas se cargan de nuevo. Cada una redibujaba la vista entera: con mil
+        // actividades, once dibujados en dos segundos, y los toques de ese rato se juntaban y llegaban todos de golpe
+        // (el menú «Más» se abría y se cerraba solo, en la grabación del usuario).
+        const huella = JSON.stringify(data || []);
+        const igual = cargado && !firmadas && huella === ultimaCarga;
         porClave.clear();
         (data || []).forEach(f => porClave.set(String(f[clave]), traducir(f)));
         // Los cambios que llegaron mientras cargaba se aplican ahora, en
@@ -10453,7 +10464,7 @@ function crearSupabaseStore(sb, opciones = {}){
         enEspera.forEach(aplicar);
         cargado = true;
         cargando = false;
-        entregar();
+        if(!igual || enEspera.length){ ultimaCarga = enEspera.length ? null : huella; entregar(); }
         const releer = [...porReleer]; porReleer.clear();
         releer.forEach(v => releerFila(v));
       }catch(err){
@@ -10483,6 +10494,7 @@ function crearSupabaseStore(sb, opciones = {}){
         if(!vivo) return;
         if(fila) porClave.set(String(fila[clave]), traducir(fila));
         else porClave.delete(String(valor));
+        ultimaCarga = null;
         entregar();
       }catch(err){ console.error(`No se pudo releer ${tabla}:`, err); }
     };
@@ -10501,6 +10513,7 @@ function crearSupabaseStore(sb, opciones = {}){
         // existir), no cambió ninguna dirección y no hay nada que entregar.
         if(!(await firmar(faltan)) || !vivo || cargando) return;
         porClave.forEach((o, k) => porClave.set(k, resolverAdjuntos(conRutas(o))));
+        ultimaCarga = null;
         entregar();
       }catch(err){ console.error(`No se pudieron renovar las firmas de ${tabla}:`, err); }
     };

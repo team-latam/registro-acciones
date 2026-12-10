@@ -765,6 +765,49 @@ eq("ni vacío", img(""), "");
 }
 
 /* ================================================================
+   Volver a conectarse sin que nada haya cambiado (10/12/2026)
+
+   El iPhone corta la conexión cuando se pasa a otra app (elegir un
+   archivo, sacar una captura) y el wifi se cae un segundo: al volver,
+   cada tabla se carga de nuevo. Cada carga entregaba la lista entera y
+   la app redibujaba la vista: once veces en dos segundos con mil
+   actividades, y los toques de ese rato llegaban todos juntos (el menú
+   «Más» se abría y se cerraba solo, en la grabación del usuario). Lo
+   que llega igual a lo que ya se entregó no se entrega.
+================================================================ */
+{
+  const sbR = supabaseDeMentira();
+  sbR.ponerFilas("posts", [{ id:"p1", title:"Uno" }, { id:"p2", title:"Dos" }]);
+  const stR = crear(sbR);
+  let lista = null, entregas = 0;
+  stR.posts.subscribe(l => { lista = l; entregas++; });
+  await new Promise(r => setTimeout(r, 20));
+  const canal = sbR.reg.canales[0];
+  const avisarEstado = e => { if(canal.estado) canal.estado(e); };
+  const espera = () => new Promise(r => setTimeout(r, 20));
+  avisarEstado("SUBSCRIBED"); await espera();
+  eq("la primera carga se entrega una vez", entregas, 1);
+
+  avisarEstado("CHANNEL_ERROR"); avisarEstado("SUBSCRIBED"); await espera();
+  eq("al reconectarse se vuelve a cargar", sbR.reg.pedidos.length, 2);
+  eq("pero si llegó lo mismo, la lista no se entrega de nuevo (la pantalla no se redibuja)", entregas, 1);
+  avisarEstado("SUBSCRIBED"); avisarEstado("SUBSCRIBED"); await espera();
+  eq("ni con varias reconexiones seguidas", entregas, 1);
+
+  sbR.ponerFilas("posts", [{ id:"p1", title:"Uno, editado mientras estaba cortado" }, { id:"p2", title:"Dos" }]);
+  avisarEstado("SUBSCRIBED"); await espera();
+  eq("si algo cambió mientras estaba cortado, se entrega", [entregas, (lista.find(p => p.id === "p1") || {}).title], [2, "Uno, editado mientras estaba cortado"]);
+
+  // Un aviso en vivo cambia la lista que se ve: la recarga siguiente se entrega aunque la base traiga lo mismo que la
+  // última carga (lo que manda es la base, y lo que se ve ya no es esa carga).
+  canal.escuchas[0].fn({ eventType:"UPDATE", new:{ id:"p2", title:"Dos, según un aviso" } });
+  await espera();
+  eq("un aviso en vivo se entrega", [entregas, (lista.find(p => p.id === "p2") || {}).title], [3, "Dos, según un aviso"]);
+  avisarEstado("SUBSCRIBED"); await espera();
+  eq("y la recarga de después, también", [entregas, (lista.find(p => p.id === "p2") || {}).title], [4, "Dos"]);
+}
+
+/* ================================================================
    Un Word que el navegador no reconoce
 
    Algunos navegadores leen un .docx como "application/octet-stream", y
