@@ -163,3 +163,4 @@ zona_horaria_test.mjs 5
 zonas_test.mjs 1
 gastos_subir_celular_test.mjs 30
 gastos_subida_cortada_test.mjs 26
+gastos_sumar_test.mjs 4

@@ -118,5 +118,6 @@ insert into esperadas values
   ('gastos_rendicion_aprobar(uuid)',        false, true),  -- admin
   ('gastos_rendicion_devolver(uuid)',       false, true),  -- admin (D18, 19/11)
   ('gastos_rendicion_borrar(uuid)',         false, true),  -- solo la rendición propia mientras se puede corregir (o el admin fijo)
-  ('gastos_rendicion_enviar(uuid)',         false, true);  -- solo la rendición propia
+  ('gastos_rendicion_enviar(uuid)',         false, true),  -- solo la rendición propia
+  ('gastos_rendicion_sumar(uuid)',          false, true);  -- solo la rendición propia, en revisión: lo confirmado que le sumó pasa a la revisión (16/12/2026)
 

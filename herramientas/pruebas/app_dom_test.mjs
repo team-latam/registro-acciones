@@ -329,6 +329,19 @@ export function createClient(url, clave){
           r.estado = "enviada"; r.enviada_el = ahora;
           return { data: true, error: null };
         }
+        // Sumarle algo a una que ya está en revisión (16/12/2026): lo confirmado pasa a la revisión, con la hora.
+        if(nombre === "gastos_rendicion_sumar"){
+          const r = T("gastos_rendiciones").find(x => x.id === args.p_id);
+          if(!r || r.autor !== yo) return mal("42501", "Esa rendición no es tuya");
+          if(r.estado !== "enviada") return mal("23514", "Se le suma algo a una rendición que está en revisión");
+          const gs = T("gastos").filter(g => g.rendicion_id === r.id);
+          const faltan = gs.filter(g => g.estado === "borrador").length;
+          if(faltan) return mal("23514", "Faltan confirmar " + faltan + " gasto(s)");
+          const nuevos = gs.filter(g => g.estado === "confirmado");
+          if(!nuevos.length) return mal("23514", "No hay nada nuevo para sumar");
+          nuevos.forEach(g => { g.estado = "enviado"; g.sumado_el = ahora; });
+          return { data: nuevos.length, error: null };
+        }
         if(nombre === "gastos_observar" || nombre === "gastos_comentar"){
           const g = T("gastos").find(x => x.id === args.p_gasto);
           const texto = String(args.p_texto || "").trim();
@@ -353,6 +366,7 @@ export function createClient(url, clave){
           // La propia la aprueba otro admin; si no hay otro, el admin fijo (D17, 19/11).
           const otroAdmin = (estado.tablas.members || []).some(m => (m.role === "admin" || m.role === "finance") && m.email !== yo);
           if(r.autor === yo && !(yo === "benny@team-latam.com" && !otroAdmin)) return mal("42501", "La tuya la aprueba otro admin o Finanzas");
+          if(T("gastos").some(g => g.rendicion_id === r.id && ["borrador", "confirmado"].includes(g.estado))) return mal("23514", "Le están sumando un comprobante: se aprueba cuando termine de sumarlo");
           T("gastos").filter(g => g.rendicion_id === r.id && g.estado !== "aprobado").forEach(g => { g.estado = "aprobado"; g.aprobado_el = g.aprobado_el || ahora; });
           r.estado = "aprobada"; r.aprobada_el = ahora; r.aprobada_por = yo;
           return { data: true, error: null };

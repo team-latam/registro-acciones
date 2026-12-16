@@ -1500,6 +1500,7 @@
   .gx-tarj-mias{ display:inline-flex; flex-wrap:wrap; gap:6px; }
   .gx-opc.gx-opc-chica{ min-height:32px; padding:0 10px; font-size:13px; letter-spacing:.06em; }
   .gx-sin-leer{ color:var(--warn-text) !important; font-weight:600; }
+  .gx-sumado{ color:var(--accent) !important; font-weight:600; }
   .gx-ya{ margin:10px 0 0; }
   .gx-ya > summary{ cursor:pointer; font-weight:700; font-size:13px; color:var(--text-muted); padding:6px 0; }
   .gx-ya > .gx-filas{ margin-top:6px; }
@@ -10996,6 +10997,11 @@ function crearSupabaseStore(sb, opciones = {}){
       },
       async enviar(id){
         revienta(await sb.rpc("gastos_rendicion_enviar", { p_id: id }));
+        await Promise.all([refrescar("gastos_rendiciones", id), recargarTabla("gastos")]);
+      },
+      // Lo que la persona le sumó a una que ya está en revisión (16/12/2026): pasa a la revisión y la rendición sigue igual.
+      async sumar(id){
+        revienta(await sb.rpc("gastos_rendicion_sumar", { p_id: id }));
         await Promise.all([refrescar("gastos_rendiciones", id), recargarTabla("gastos")]);
       },
       async aprobar(id){
@@ -26720,7 +26726,17 @@ const misRendiciones = () => gastosDatos ? gastosDatos.rendiciones.filter(r => r
 const misSinVincular = () => gastosDatos ? gastosDatos.gastos.filter(g => !g.rendicionId && g.autor === miCorreo()) : [];
 const comentariosDe = gid => gastosDatos ? gastosDatos.comentarios.filter(c => c.gastoId === gid) : [];
 const rendicionEditable = r => !!r && ["abierta", "observada"].includes(r.estado);
-const gastoEditable = g => !!g && g.autor === miCorreo() && ["borrador", "confirmado", "observado"].includes(g.estado);
+// Lo observado de una rendición que sigue en revisión no se toca hasta que se la devuelvan (D18; lo mismo que la base):
+// desde el 16/12/2026 importa también acá, porque a una en revisión se le puede sumar algo y se revisa con la misma lista.
+const gastoEditable = g => !!g && g.autor === miCorreo() && ["borrador", "confirmado", "observado"].includes(g.estado)
+  && !(g.estado === "observado" && enRevisionParaMi(g));
+// Lo que la persona le está sumando a una rendición suya que ya está en revisión (16/12/2026): lo subido o
+// confirmado que todavía no pasó a la revisión. Quien revisa no lo ve hasta que se suma.
+const rendicionParaSumar = r => !!r && r.estado === "enviada" && r.autor === miCorreo();
+const porSumarDe = r => r && r.estado === "enviada" ? gastosDe(r.id).filter(g => g.estado === "borrador" || g.estado === "confirmado") : [];
+// Sumado a la revisión que está en curso: se marca en su fila para que quien revisa lo encuentre.
+const sumadoEnEstaVuelta = g => { const r = g && g.sumadoEl && g.rendicionId && rendicionPorId(g.rendicionId);
+  return !!r && r.estado === "enviada" && tsToMillis(g.sumadoEl) > tsToMillis(r.enviadaEl); };
 // Lo que se ve en el menú: lo que espera a la persona (gastos observados) y,
 // para un admin, lo que espera su revisión.
 function gastosPendientes(){
@@ -29467,6 +29483,7 @@ function renderFilaGasto(g, sel){
         ${g.estado === "borrador" && gastosSinLeer.has(g.id) ? `<small class="gx-sin-leer">${t("No se pudo leer: completalo a mano.","Couldn't be read: fill it in by hand.","Não foi possível ler: complete à mão.","לא ניתן היה לקרוא: מלאו ידנית.")}</small>` : ""}
         ${gastoAMedias(g) ? `<small class="gx-sin-leer">⚠️ ${t("El archivo no terminó de subir: volvé a subirlo.","The file didn't finish uploading: upload it again.","O arquivo não terminou de enviar: envie de novo.","הקובץ לא סיים לעלות: העלו אותו שוב.")}</small>` : ""}
         ${chipDeDestino(g)}
+        ${sumadoEnEstaVuelta(g) ? `<small class="gx-sumado">🆕 ${t("Sumado el {f}","Added on {f}","Somado em {f}","נוסף ב-{f}",{ f: esc(fechaDeMarca(g.sumadoEl)) })}</small>` : ""}
       </span>
       <span class="gx-f-der">
         <b>${g.monto != null ? montoHtml(g.moneda, g.monto) : r ? montoHtml(r.moneda, r.monto) : esc(t("Sin monto","No amount","Sem valor","ללא סכום"))}</b>
@@ -29896,6 +29913,17 @@ function barraDeRendicion(r, gs, comoAdmin){
     return barraDePaso("bien", t("Aprobada el {f} por {n}","Approved on {f} by {n}","Aprovada em {f} por {n}","אושר ב-{f} ע״י {n}",{ f: esc(fechaDeMarca(r.aprobadaEl)), n: esc(nombreDePersona(r.aprobadaPor)) }),
       gs.length ? esc(notaSinTraductor()) : "", pdf + reabrir);
   }
+  // Lo que la persona le está sumando a la suya, ya en revisión (16/12/2026): primero confirmarlo, después sumarlo.
+  const porSumar = porSumarDe(r);
+  if(mia && porSumar.length){
+    const sinConfirmar = porSumar.filter(g => g.estado === "borrador").length, n = porSumar.length;
+    if(sinConfirmar) return barraDePaso("aviso", textoFaltan(sinConfirmar),
+      t("Después lo sumás a la revisión.","Then add it to the review.","Depois você soma à revisão.","אחר כך מוסיפים לבדיקה."), botonRevisar(r.id));
+    return barraDePaso("bien", n === 1 ? t("1 comprobante nuevo, confirmado","1 new receipt, confirmed","1 comprovante novo, confirmado","קבלה חדשה אחת, מאושרת")
+        : t("{n} comprobantes nuevos, confirmados","{n} new receipts, confirmed","{n} comprovantes novos, confirmados","{n} קבלות חדשות, מאושרות",{ n }),
+      t("La rendición sigue en revisión.","The report stays in review.","A prestação continua em revisão.","הדוח נשאר בבדיקה."),
+      `<button type="button" class="btn-primary" data-action="gastos-sumar" data-id="${esc(r.id)}" ${gastosOcupado ? "disabled" : ""}>${gastosOcupado ? t("Sumando…","Adding…","Somando…","מוסיף…") : t("Sumar a la revisión","Add to the review","Somar à revisão","הוספה לבדיקה")}</button>`);
+  }
   if(comoAdmin && esGestor()){
     // Con algo observado, se devuelve todo junto (D18); sin nada, se aprueba (la propia, solo si no hay otro admin: D17).
     if(r.estado === "enviada" && obs.length) return barraDePaso("mal",
@@ -29903,6 +29931,11 @@ function barraDeRendicion(r, gs, comoAdmin){
       mia ? "" : t("Cuando termines de revisar, devolvésela a {n} con todo junto.","When you're done reviewing, send it back to {n} with everything.","Quando terminar de revisar, devolva para {n} com tudo junto.","כשתסיימו לבדוק, החזירו ל{n} עם הכול יחד.",{ n: quien }),
       `<button type="button" class="btn-primary" data-action="gastos-devolver" data-id="${esc(r.id)}" ${gastosOcupado ? "disabled" : ""}>${gastosOcupado ? t("Devolviendo…","Sending back…","Devolvendo…","מחזיר…")
         : obs.length === 1 ? t("Devolver con la observación","Send back with the note","Devolver com a observação","החזרה עם ההערה") : t("Devolver con {n} observaciones","Send back with {n} notes","Devolver com {n} observações","החזרה עם {n} הערות",{ n: obs.length })}</button>`);
+    // Mientras la persona le suma algo, no se aprueba (la base tampoco deja): se espera a que termine.
+    if(r.estado === "enviada" && porSumar.length && !mia) return barraDePaso("neutro",
+      porSumar.length === 1 ? t("{n} le está sumando 1 comprobante","{n} is adding 1 receipt","{n} está somando 1 comprovante","{n} מוסיף/ה קבלה אחת",{ n: quien })
+        : t("{n} le está sumando {k} comprobantes","{n} is adding {k} receipts","{n} está somando {k} comprovantes","{n} מוסיף/ה {k} קבלות",{ n: quien, k: porSumar.length }),
+      t("Se aprueba cuando termine de sumarlo.","It can be approved once that's done.","Aprova-se quando terminar de somar.","אפשר לאשר כשההוספה תסתיים."), "");
     if(r.estado === "enviada" && !puedeAprobarRendicion(r)) return barraDePaso("neutro", t("La aprueba otro admin o Finanzas","Another admin or Finance approves it","Outro admin ou as Finanças aprovam","מנהל/ת אחר/ת או כספים מאשרים"),
       t("La mandaste el {f}.","You sent it on {f}.","Você mandou em {f}.","שלחתם ב-{f}.",{ f: esc(fechaDeMarca(r.enviadaEl)) }), "");
     if(r.estado === "enviada") return barraDePaso("aviso", t("Para revisar","To review","Para revisar","לבדיקה"),
@@ -29936,7 +29969,8 @@ function barraDeRendicion(r, gs, comoAdmin){
 }
 // Arriba de la lista: cuántos gastos son, y lo de menos uso como links (subir más, seleccionar varios).
 function cabeceraDeFilas(rid, n, subir, titulo){
-  const links = subir ? `<button type="button" class="gx-link gx-subir-aca" data-action="gastos-subir" data-id="${esc(rid)}">📎 ${t("Subir más","Upload more","Enviar mais","העלאת עוד")}</button>` : "";
+  const links = subir ? `<button type="button" class="gx-link gx-subir-aca" data-action="gastos-subir" data-id="${esc(rid)}">📎 ${subir === "sumar"
+    ? t("Sumar un comprobante","Add a receipt","Somar um comprovante","הוספת קבלה") : t("Subir más","Upload more","Enviar mais","העלאת עוד")}</button>` : "";
   return `<div class="gx-filas-cab"><h3 class="admin-h3 gx-filas-tit">${titulo || (n === 1 ? t("1 gasto","1 expense","1 despesa","הוצאה אחת") : t("{n} gastos","{n} expenses","{n} despesas","{n} הוצאות",{ n }))}</h3>${links ? `<div class="gx-filas-acc">${links}</div>` : ""}</div>`;
 }
 // La lista de gastos de una rendición. Si se reabrió (18/11), arriba lo nuevo o corregido —lo único que se revisa— y
@@ -29967,10 +30001,11 @@ function renderRendicionAbierta(comoAdmin, desdeAprobar = comoAdmin){
   }
   const r = rendicionPorId(gastosAbierta);
   if(!r) return `${volver}<div class="empty-state">${t("Esa rendición ya no está.","That report is no longer there.","Essa prestação não está mais aqui.","הדוח הזה כבר לא קיים.")}</div>`;
-  const mia = r.autor === miCorreo(), editable = mia && rendicionEditable(r);
+  const mia = r.autor === miCorreo(), editable = mia && rendicionEditable(r), sumar = rendicionParaSumar(r);
   // Revisando en lista, solo la lista y sus botones: el total, el total rápido y lo que sigue vuelven al salir.
-  const enLista = !!(editable && gastosLista && gastosLista.rid === r.id);
-  const gs = gastosDe(r.id);
+  const enLista = !!((editable || sumar) && gastosLista && gastosLista.rid === r.id);
+  // Lo que otra persona le está sumando a una en revisión no se ve hasta que lo suma (16/12/2026): la barra lo dice.
+  const gs = gastosDe(r.id).filter(g => mia || !porSumarDe(r).includes(g));
   const faltan = gs.filter(g => g.estado === "borrador").length;
   const detalle = totalDelDetalle(r.id);
   const p = r.postId && getPostById(r.postId);
@@ -29989,9 +30024,9 @@ function renderRendicionAbierta(comoAdmin, desdeAprobar = comoAdmin){
     ${renderCamino(r, gs)}
     ${enLista ? "" : barraDeRendicion(r, gs, comoAdmin)}
     ${enLista ? "" : renderPlanillaDeRendicion(r)}
-    ${mia && editable ? renderSubida() + renderAvisoDeLista() : ""}
+    ${editable || sumar ? renderSubida() + renderAvisoDeLista() : ""}
     ${enLista ? renderListaDeGastos(r.id)
-      : gs.length ? filasDeRendicion(r, gs, editable) + (r.estado !== "aprobada" && gs.every(g => g.estado === "aprobado") ? "" : renderBarraDeSeleccion(r.id)) : ""}
+      : gs.length ? filasDeRendicion(r, gs, editable || (sumar && "sumar")) + (r.estado !== "aprobada" && gs.every(g => g.estado === "aprobado") ? "" : renderBarraDeSeleccion(r.id)) : ""}
     ${!enLista && Object.keys(detalle).length ? `<div class="gx-total"><span>${t("Total confirmado","Confirmed total","Total confirmado","סך המאושר")}${faltan ? ` <small>${esc(faltan === 1 ? t("(no suma el que falta)","(not counting the one left)","(sem somar a que falta)","(בלי זו שחסרה)") : t("(no suma los {n} que faltan)","(not counting the {n} left)","(sem somar as {n} que faltam)","(בלי {n} שחסרות)",{ n: faltan }))}</small>` : ""}</span><b>${totalesHtml(detalle)}</b></div>` : ""}
     ${enLista ? "" : renderPorDestino(r, gs)}
     ${enLista ? "" : renderCambios(r, editable) + renderTotalRapido(r, editable, detalle)}
@@ -30176,6 +30211,19 @@ async function enviarRendicion(id){
   gastosOcupado = true; render();
   try{ await store.gastos.enviar(id); avisarPorCorreo("rendicion", id); }   // le avisa por correo a admins y Finanzas (19/11)
   catch(err){ console.error("No se pudo mandar la rendición:", err); appAlert(t("No se pudo mandar: {m}","Couldn't send it: {m}","Não foi possível mandar: {m}","השליחה נכשלה: {m}",{ m: detalleDeError(err) })); }
+  gastosOcupado = false; render();
+}
+// Sumar a la revisión lo que se le agregó a una rendición ya mandada (16/12/2026): no sale de revisión y a quien revisa
+// le llega el aviso, con lo sumado.
+async function sumarARevision(id){
+  if(gastosOcupado) return;
+  const n = porSumarDe(rendicionPorId(id)).length;
+  if(!n || !await appConfirm(n === 1 ? t("¿Sumar el comprobante nuevo a la revisión? Después no se puede cambiar.","Add the new receipt to the review? It can't be changed afterwards.","Somar o comprovante novo à revisão? Depois não dá para mudar.","להוסיף את הקבלה החדשה לבדיקה? אחר כך אי אפשר לשנות.")
+      : t("¿Sumar los {n} comprobantes nuevos a la revisión? Después no se pueden cambiar.","Add the {n} new receipts to the review? They can't be changed afterwards.","Somar os {n} comprovantes novos à revisão? Depois não dá para mudar.","להוסיף את {n} הקבלות החדשות לבדיקה? אחר כך אי אפשר לשנות.",{ n }),
+    { okLabel: t("Sumar","Add","Somar","הוספה") })) return;
+  gastosOcupado = true; render();
+  try{ await store.gastos.sumar(id); avisarPorCorreo("rendicion", id); }   // a admins y Finanzas, con lo sumado
+  catch(err){ console.error("No se pudo sumar a la revisión:", err); appAlert(t("No se pudo sumar: {m}","Couldn't add it: {m}","Não foi possível somar: {m}","ההוספה נכשלה: {m}",{ m: detalleDeError(err) })); }
   gastosOcupado = false; render();
 }
 async function aprobarRendicion(id){
@@ -31764,6 +31812,7 @@ const GASTOS_ACCIONES = {
     render();
   },
   "gastos-enviar": async el => enviarRendicion(el.dataset.id),
+  "gastos-sumar": async el => sumarARevision(el.dataset.id),
   "gastos-aprobar": async el => aprobarRendicion(el.dataset.id),
   "gastos-reintentar": async () => { cortarGastos(); sincronizarGastos(); render(); },
   "gastos-devolver": async el => devolverRendicion(el.dataset.id),

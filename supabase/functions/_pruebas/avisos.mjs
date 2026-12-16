@@ -220,6 +220,19 @@ eq("el correo sin nombre usa la dirección", armarCorreo({ nombre: "", correo: "
   const n = mundo({ otros: { preparar_aviso_de_rendicion: null } });
   const rn = await leer(await atenderAviso(pedir({ cuerpo: { tipo: "rendicion", id: "r-123" } }), { env: entorno(), fetch: n.traer, esperar: n.esperar }));
   eq("si a la base no le corresponde (no la mandó, ya salió, nadie lo tiene prendido), no sale nada", [rn[1], n.reg.correos.length], [{ enviado: false, motivo: "no-corresponde" }, 0]);
+  // Lo que se le sumó a una que ya estaba en revisión (16/12/2026): el correo lo dice, con lo sumado y no con todo.
+  const s1 = mundo({ otros: { preparar_aviso_de_rendicion: { ...aviso, gastos: 1, totales: { USD: 3 }, sumados: true } } });
+  await atenderAviso(pedir({ cuerpo: { tipo: "rendicion", id: "r-123" } }), { env: entorno(), fetch: s1.traer, esperar: s1.esperar });
+  const cs = s1.reg.correos[0];
+  eq("algo sumado a una en revisión: el asunto y el título lo dicen, con lo sumado y el mismo enlace",
+     [cs.subject, cs.html.includes("Rendición en revisión"), cs.html.includes("sumó 1 comprobante a una rendición en revisión"), cs.text.includes("\n1 gasto · USD 3.00\n"), cs.text.includes(`${APP}?rendicion=r-123`)],
+     ["Ana sumó 1 comprobante a una rendición en revisión: «Visita a Lima»", true, true, true, true]);
+  for(const [lang, asunto] of [["es", "Ana sumó 2 comprobantes a una rendición en revisión: «Visita a Lima»"], ["en", "Ana added 2 receipts to a report under review: “Visita a Lima”"],
+      ["pt", "Ana acrescentou 2 comprovantes a uma prestação em revisão: «Visita a Lima»"], ["he", "Ana הוסיף/ה 2 קבלות לדוח שבבדיקה: «Visita a Lima»"]]){
+    const k = mundo({ otros: { preparar_aviso_de_rendicion: { ...aviso, para: [{ ...aviso.para[0], lang }], gastos: 2, sumados: true } } });
+    await atenderAviso(pedir({ cuerpo: { tipo: "rendicion", id: "r-123" } }), { env: entorno(), fetch: k.traer, esperar: k.esperar });
+    eq(`${lang}: lo sumado, en plural y en su idioma`, k.reg.correos[0].subject, asunto);
+  }
 }
 /* ---------- Un gasto observado (17/11/2026, 27-gastos.sql) ---------- */
 {

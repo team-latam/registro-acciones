@@ -1,5 +1,15 @@
 # Gastos y rendiciones — el módulo nuevo (en construcción)
 
+> **16/12/2026 (en la rama, esperando el OK del usuario):** sumarle un comprobante a una rendición que **ya está en revisión**, sin sacarla
+> de revisión (lo pidió el usuario: mandó la de un viaje y se dio cuenta tarde de que le faltaba uno). En la suya, en revisión, está
+> **«📎 Sumar un comprobante»**: se sube, se revisa y confirma como siempre, y **«Sumar a la revisión»** lo pasa a la revisión
+> (`gastos_rendicion_sumar`; la rendición sigue «enviada» y su fecha de envío no cambia). A admins y Finanzas les llega el correo
+> «X sumó 1 comprobante a una rendición en revisión», con lo sumado, y la fila lleva **«🆕 Sumado el…»**. Mientras la persona lo
+> está cargando, quien revisa no lo ve y **no puede aprobar** (la barra dice «X le está sumando 1 comprobante»; la base tampoco deja).
+> Lo observado que la persona todavía no ve (D18) sigue sin tocarse. En la base: la columna `gastos.sumado_el` y las reglas de editar
+> y borrar, para lo que se está sumando. Pruebas: `herramientas/pruebas/gastos_sumar_test.mjs` (23; 15 fallan con el código de antes)
+> y casos nuevos en `71-gastos`, `71-gastos-funciones`, `71-gastos-quien-puede` y `71-gastos-avisos` (31 fallan con la base de antes).
+
 > **10/12/2026 (pasado a `main` ese día con el OK del usuario —«Subilo!»—, después de ver tres capturas del iPhone):** un comprobante que no sube por un corte de red ya no se pierde.
 > El usuario subió una tanda desde el iPhone y uno falló con «no hay conexión a internet»; el cartel solo ofrecía «Listo». Ahora un corte
 > corto se reintenta solo (a los 2 y a los 5 s); lo que no subió queda en el cartel con **«Reintentar»**; y el gasto que quedó a medias (la

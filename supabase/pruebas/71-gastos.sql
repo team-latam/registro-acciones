@@ -226,8 +226,25 @@ select lab.comprobar('una rendición sin nada no se manda',
   $q$select lab.rechaza(lab.como('ana@x.com'), format($x$select public.gastos_rendicion_enviar(%L)::text$x$, '$q$ || :'ra_mes' || $q$'))$q$, 'true');
 select lab.probar('mandado, un gasto ya no se corrige', lab.como('ana@x.com'), format($x$update public.gastos set monto = 99 where id = %L$x$, :'g1'), false);
 select lab.probar('…ni se borra', lab.como('ana@x.com'), format($x$delete from public.gastos where id = %L$x$, :'g1'), false);
-select lab.comprobar('…ni se le suma otro gasto a esa rendición',
-  $q$select lab.rechaza(lab.como('ana@x.com'), format($x$insert into public.gastos(rendicion_id, concepto) values (%L, 'otro') returning id::text$x$, '$q$ || :'ra' || $q$'))$q$, 'true');
+-- Lo que sí se puede (16/12/2026, lo pidió el usuario): sumarle un comprobante que faltaba sin sacarla de revisión.
+select lab.comprobar('…pero se le puede sumar un comprobante nuevo, que entra como borrador',
+  $q$select lab.hacer(lab.como('ana@x.com'), format($x$insert into public.gastos(rendicion_id, concepto) values (%L, 'Café olvidado') returning estado$x$, '$q$ || :'ra' || $q$'))$q$, 'borrador');
+select id as g_suma from public.gastos where concepto = 'Café olvidado' \gset
+select lab.comprobar('…y la rendición sigue en revisión', $q$select estado from public.gastos_rendiciones where id = '$q$ || :'ra' || $q$'$q$, 'enviada');
+select lab.comprobar('…un admin no la aprueba con eso a medio cargar',
+  $q$select lab.hacer(lab.como('otra.admin@x.com'), format($x$select public.gastos_rendicion_aprobar(%L)::text$x$, '$q$ || :'ra' || $q$'))$q$,
+  'error: Le están sumando un comprobante: se aprueba cuando termine de sumarlo');
+select lab.comprobar('…ni Ana lo suma sin confirmarlo',
+  $q$select lab.hacer(lab.como('ana@x.com'), format($x$select public.gastos_rendicion_sumar(%L)::text$x$, '$q$ || :'ra' || $q$'))$q$, 'error: Faltan confirmar 1 gasto(s)');
+select lab.comprobar('…Ana lo confirma',
+  $q$select lab.hacer(lab.como('ana@x.com'), format($x$update public.gastos set estado = 'confirmado', fecha = '2026-09-04', tipo = 'comida', moneda = 'USD', monto = 3 where id = %L returning estado$x$, '$q$ || :'g_suma' || $q$'))$q$, 'confirmado');
+select lab.comprobar('…otra persona no se lo suma',
+  $q$select lab.rechaza(lab.como('diego@x.com'), format($x$select public.gastos_rendicion_sumar(%L)::text$x$, '$q$ || :'ra' || $q$'))$q$, 'true');
+select lab.probar_valor('…Ana lo suma: entra a la revisión y la rendición sigue en revisión', lab.como('ana@x.com'),
+  format($x$select public.gastos_rendicion_sumar(%L)$x$, :'ra'),
+  format($x$select (select estado from public.gastos where id = %L) || '/' || (select estado from public.gastos_rendiciones where id = %L)$x$, :'g_suma', :'ra'), 'enviado/enviada');
+select lab.comprobar('…(eso se deshizo: lo borra, y la rendición queda como estaba)',
+  $q$select lab.hacer(lab.como('ana@x.com'), format($x$delete from public.gastos where id = %L returning estado$x$, '$q$ || :'g_suma' || $q$'))$q$, 'confirmado');
 select lab.probar('…ni su cambio de moneda', lab.como('ana@x.com'), format($x$update public.gastos_cambios set observaciones = 'x' where id = %L$x$, :'c1'), false);
 select lab.probar('…que tampoco se borra', lab.como('ana@x.com'), format($x$delete from public.gastos_cambios where id = %L$x$, :'c1'), false);
 select lab.comprobar('…ni se le suma otro cambio',

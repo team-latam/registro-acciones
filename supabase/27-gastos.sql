@@ -179,6 +179,10 @@ alter table public.gastos add column if not exists pago_quien text;
 -- nadie lo escribe desde el navegador.
 alter table public.gastos add column if not exists aprobado_el timestamptz;
 alter table public.gastos add column if not exists lote_id uuid;
+-- Cuándo se sumó a una rendición que ya estaba en revisión (16/12/2026, lo pidió el
+-- usuario: un comprobante que faltaba, sin sacarla de revisión). Lo pone la base
+-- (gastos_rendicion_sumar); sirve para el aviso a quien revisa y para marcarlo «nuevo».
+alter table public.gastos add column if not exists sumado_el timestamptz;
 create index if not exists gastos_lote on public.gastos (lote_id) where lote_id is not null;
 alter table public.gastos drop constraint if exists gastos_forma;
 alter table public.gastos add constraint gastos_forma check (
@@ -357,19 +361,26 @@ create policy gastos_crear on public.gastos for insert
   with check (autor = (select public.mi_correo()) and (select public.gastos_habilitado()));
 drop policy if exists gastos_editar on public.gastos;
 -- Uno observado de una rendición que sigue en revisión (D18, 19/11: se devuelve
--- con todo junto) no se toca hasta que vuelva a la persona.
+-- con todo junto) no se toca hasta que vuelva a la persona. Lo que la persona le
+-- está sumando a una en revisión (16/12/2026), sí, hasta que lo suma.
 create policy gastos_editar on public.gastos for update
   using (autor = (select public.mi_correo()) and (select public.gastos_habilitado())
          and estado in ('borrador', 'confirmado', 'observado')
-         and (rendicion_id is null or exists (select 1 from public.gastos_rendiciones r
-                                               where r.id = rendicion_id and r.estado in ('abierta', 'observada'))))
+         and (rendicion_id is null
+              or exists (select 1 from public.gastos_rendiciones r
+                          where r.id = rendicion_id and r.estado in ('abierta', 'observada'))
+              or (estado in ('borrador', 'confirmado')
+                  and exists (select 1 from public.gastos_rendiciones r where r.id = rendicion_id and r.estado = 'enviada'))))
   with check (autor = (select public.mi_correo()));
 drop policy if exists gastos_borrar on public.gastos;
 create policy gastos_borrar on public.gastos for delete
   using ((autor = (select public.mi_correo()) and (select public.gastos_habilitado())
           and estado in ('borrador', 'confirmado', 'observado')
-          and (rendicion_id is null or exists (select 1 from public.gastos_rendiciones r
-                                                where r.id = rendicion_id and r.estado in ('abierta', 'observada'))))
+          and (rendicion_id is null
+               or exists (select 1 from public.gastos_rendiciones r
+                           where r.id = rendicion_id and r.estado in ('abierta', 'observada'))
+               or (estado in ('borrador', 'confirmado')
+                   and exists (select 1 from public.gastos_rendiciones r where r.id = rendicion_id and r.estado = 'enviada'))))
          or (select public.es_admin_fijo()));
 
 -- Comentarios: los de los gastos que uno ve. Se escriben con gastos_observar
@@ -445,9 +456,9 @@ begin
   new.rendido_moneda := upper(btrim(coalesce(new.rendido_moneda, '')));
   if current_user not in ('authenticated', 'anon') then return new; end if;
   -- Cuándo se aprobó lo pone la base; si el gasto se pasa a otra rendición, se aprueba de nuevo allá.
-  if tg_op = 'INSERT' then new.aprobado_el := null;
-  elsif new.rendicion_id is distinct from old.rendicion_id then new.aprobado_el := null;
-  else new.aprobado_el := old.aprobado_el; end if;
+  if tg_op = 'INSERT' then new.aprobado_el := null; new.sumado_el := null;
+  elsif new.rendicion_id is distinct from old.rendicion_id then new.aprobado_el := null; new.sumado_el := null;
+  else new.aprobado_el := old.aprobado_el; new.sumado_el := old.sumado_el; end if;
   if tg_op = 'INSERT' then
     new.autor := yo; new.creado_el := now();
     if new.estado not in ('borrador', 'confirmado') then
@@ -471,7 +482,9 @@ begin
     if not found or r.autor <> yo then
       raise exception 'Esa rendición no es tuya' using errcode = 'insufficient_privilege';
     end if;
-    if r.estado not in ('abierta', 'observada') then
+    -- A una en revisión se le puede sumar algo nuevo (16/12/2026): entra como borrador o
+    -- confirmado y pasa a la revisión con gastos_rendicion_sumar, sin que la rendición salga.
+    if r.estado not in ('abierta', 'observada') and not (r.estado = 'enviada' and new.estado in ('borrador', 'confirmado')) then
       raise exception 'Esa rendición ya se mandó' using errcode = 'check_violation';
     end if;
   end if;
@@ -660,6 +673,36 @@ begin
   return true;
 end $$;
 
+-- Sumarle a una rendición que está en revisión lo que faltaba (16/12/2026; lo
+-- pidió el usuario: un comprobante que se dio cuenta tarde, sin sacarla de
+-- revisión). La persona lo sube a la rendición mandada, lo confirma y acá pasa
+-- a la revisión junto con lo demás, con la hora (sumado_el): la rendición sigue
+-- «enviada» y su fecha de envío no cambia. Mientras tenga algo sin sumar, no se
+-- aprueba (gastos_rendicion_aprobar). Devuelve cuántos se sumaron.
+create or replace function public.gastos_rendicion_sumar(p_id uuid)
+returns integer language plpgsql security definer set search_path = '' as $$
+declare yo text := public.mi_correo(); r record; v_faltan integer; n integer;
+begin
+  select * into r from public.gastos_rendiciones x where x.id = p_id for update;
+  if not found or r.autor is distinct from yo or not public.gastos_habilitado() then
+    raise exception 'Esa rendición no es tuya' using errcode = 'insufficient_privilege';
+  end if;
+  if r.estado <> 'enviada' then
+    raise exception 'Se le suma algo a una rendición que está en revisión' using errcode = 'check_violation';
+  end if;
+  select count(*) into v_faltan from public.gastos g where g.rendicion_id = p_id and g.estado = 'borrador';
+  if v_faltan > 0 then
+    raise exception 'Faltan confirmar % gasto(s)', v_faltan using errcode = 'check_violation';
+  end if;
+  update public.gastos set estado = 'enviado', sumado_el = now(), tocado_el = now() where rendicion_id = p_id and estado = 'confirmado';
+  get diagnostics n = row_count;
+  if n = 0 then
+    raise exception 'No hay nada nuevo para sumar' using errcode = 'check_violation';
+  end if;
+  update public.gastos_rendiciones set tocada_el = now() where id = p_id;
+  return n;
+end $$;
+
 -- Borrar una rendición entera, con sus gastos y sus comentarios, de una vez
 -- (lo pidió el usuario el 16/11: una actividad cargada por error, aunque ya
 -- tenga comprobantes). La persona, la suya, mientras es suya para corregir
@@ -748,17 +791,25 @@ end $$;
 -- prendido el aviso de gastos. Una vez por rendición y por vez que se manda (si la
 -- devuelven y la vuelve a mandar, avisa de nuevo) y con el mismo tope por hora que los
 -- demás avisos. Devuelve solo un turno: nadie ve a quién le llega.
+-- Desde el 16/12/2026 avisa también cuando la persona le suma algo a una que ya está en
+-- revisión (gastos_rendicion_sumar): una vez por cada vez que suma, contando solo lo sumado
+-- ('sumados' en el aviso).
 create or replace function public.preparar_aviso_de_rendicion(p_rendicion uuid) returns jsonb
   language plpgsql security definer set search_path = '' as $$
 declare yo text := public.mi_correo(); r record; ya integer; para jsonb; n integer; tot jsonb;
+        v_suma timestamptz; v_cuando timestamptz;
 begin
   if yo is null then return null; end if;
   select x.id, x.autor, x.estado, x.enviada_el, x.titulo, x.rutina_mes, p.title as post_titulo into r
     from public.gastos_rendiciones x left join public.posts p on p.id = x.post_id where x.id = p_rendicion;
-  if not found or r.autor <> yo or r.estado <> 'enviada' or r.enviada_el is null
-     or r.enviada_el < now() - interval '1 hour' or not public.gastos_habilitado() then
+  if not found or r.autor <> yo or r.estado <> 'enviada' or r.enviada_el is null or not public.gastos_habilitado() then
     return null;
   end if;
+  -- ¿Lo último fue mandarla o sumarle algo? Lo sumado antes de volver a mandarla ya no cuenta.
+  select max(g.sumado_el) into v_suma from public.gastos g where g.rendicion_id = r.id;
+  if v_suma is null or v_suma <= r.enviada_el then v_suma := null; end if;
+  v_cuando := coalesce(v_suma, r.enviada_el);
+  if v_cuando < now() - interval '1 hour' then return null; end if;
   select count(*) into ya from public.avisos_enviados a where a.autor = yo and a.enviado_el > now() - interval '1 hour';
   if ya >= 30 then return null; end if;
   with dest as (
@@ -767,21 +818,23 @@ begin
        and (public.prefs_de_correo(z.e) ->> 'on')::boolean and (public.prefs_de_correo(z.e) ->> 'gastos')::boolean
   ), ins as (
     insert into public.avisos_enviados(tipo, objeto, email, autor)
-    select 'rendicion', r.id::text || '@' || r.enviada_el::text, d.e, yo from dest d
+    select 'rendicion', r.id::text || case when v_suma is null then '@' else '@suma@' end || v_cuando::text, d.e, yo from dest d
     on conflict do nothing returning email
   )
   select coalesce(jsonb_agg(jsonb_build_object('email', i.email, 'nombre', (select m.name from public.members m where m.email = i.email),
                                                'lang', public.prefs_de_correo(i.email) ->> 'lang')), '[]'::jsonb)
     into para from ins i;
   if jsonb_array_length(para) = 0 then return null; end if;
-  select count(*) into n from public.gastos g where g.rendicion_id = r.id and g.estado <> 'borrador';
+  select count(*) into n from public.gastos g where g.rendicion_id = r.id and g.estado <> 'borrador'
+     and (v_suma is null or g.sumado_el = v_suma);
   select coalesce(jsonb_object_agg(q.moneda, q.total), '{}'::jsonb) into tot from (
     select case when g.rendido_monto is not null then g.rendido_moneda else g.moneda end as moneda, sum(coalesce(g.rendido_monto, g.monto)) as total
-      from public.gastos g where g.rendicion_id = r.id and g.estado <> 'borrador' and coalesce(g.rendido_monto, g.monto) is not null group by 1) q;
+      from public.gastos g where g.rendicion_id = r.id and g.estado <> 'borrador' and coalesce(g.rendido_monto, g.monto) is not null
+       and (v_suma is null or g.sumado_el = v_suma) group by 1) q;
   return public.guardar_aviso(jsonb_build_object(
     'para', para, 'autor', coalesce((select nullif(m.name, '') from public.members m where m.email = yo), yo),
     'actividad', coalesce(nullif(r.post_titulo, ''), nullif(r.titulo, '')), 'mes', r.rutina_mes,
-    'gastos', n, 'totales', tot, 'rendicion', r.id, 'en', 'rendicion'));
+    'gastos', n, 'totales', tot, 'rendicion', r.id, 'sumados', v_suma is not null, 'en', 'rendicion'));
 end $$;
 
 -- Un admin observa un gasto de una rendición mandada: queda «observado» y el
@@ -878,6 +931,10 @@ begin
   end if;
   if r.estado <> 'enviada' or exists (select 1 from public.gastos x where x.rendicion_id = p_id and x.estado = 'observado') then
     raise exception 'Se aprueba una rendición mandada y sin observaciones pendientes' using errcode = 'check_violation';
+  end if;
+  -- Lo que la persona le está sumando (16/12/2026) no se aprueba a medio cargar: primero lo suma.
+  if exists (select 1 from public.gastos x where x.rendicion_id = p_id and x.estado in ('borrador', 'confirmado')) then
+    raise exception 'Le están sumando un comprobante: se aprueba cuando termine de sumarlo' using errcode = 'check_violation';
   end if;
   if r.autor = yo and not (public.es_admin_fijo()
        and not exists (select 1 from public.members m where m.role in ('admin', 'finance') and m.email <> yo)) then
@@ -1062,6 +1119,7 @@ grant execute on function public.gastos_importar_deshacer(uuid) to authenticated
 -- funciones-esperadas.sql tiene la lista).
 revoke execute on function public.gastos_rendicion_abrir(text, date) from public, anon;
 revoke execute on function public.gastos_rendicion_enviar(uuid) from public, anon;
+revoke execute on function public.gastos_rendicion_sumar(uuid) from public, anon;
 revoke execute on function public.gastos_rendicion_borrar(uuid) from public, anon;
 revoke execute on function public.gastos_observar(uuid, text) from public, anon;
 revoke execute on function public.preparar_aviso_de_gasto(uuid) from public, anon;
@@ -1074,6 +1132,7 @@ revoke execute on function public.gastos_movimiento_confirmar(uuid) from public,
 revoke execute on function public.gastos_cuenta(text) from public, anon;
 grant execute on function public.gastos_rendicion_abrir(text, date) to authenticated;
 grant execute on function public.gastos_rendicion_enviar(uuid) to authenticated;
+grant execute on function public.gastos_rendicion_sumar(uuid) to authenticated;
 grant execute on function public.gastos_rendicion_borrar(uuid) to authenticated;
 grant execute on function public.gastos_observar(uuid, text) to authenticated;
 grant execute on function public.preparar_aviso_de_gasto(uuid) to authenticated;

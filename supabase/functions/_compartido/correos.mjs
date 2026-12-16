@@ -52,6 +52,8 @@ const TX = {
     gasPie:"Te llega porque un administrador observó un gasto tuyo.", gasRutina:"Rutina de {m}", gasSinConcepto:"un gasto sin concepto",
     renAsunto:"{a} mandó una rendición para revisar: «{c}»", renEtiqueta:"Rendición para revisar", renTitulo:"{a} mandó una rendición para revisar", renBoton:"Revisar la rendición",
     renGastos:["1 gasto", "{n} gastos"], renPie:"Te llega porque administrás o revisás los gastos del equipo.",
+    renSumAsunto:["{a} sumó 1 comprobante a una rendición en revisión: «{c}»", "{a} sumó {n} comprobantes a una rendición en revisión: «{c}»"],
+    renSumTitulo:["{a} sumó 1 comprobante a una rendición en revisión", "{a} sumó {n} comprobantes a una rendición en revisión"], renSumEtiqueta:"Rendición en revisión",
     pasAsunto:"{a} te asignó un pendiente en «{t}»", pasEtiqueta:"Pendiente asignado", pasTitulo:"{a} te asignó un pendiente", pasPara:"Para el {f}", pasBoton:"Ver el pendiente",
     pasPie:"Te llega porque alguien te asignó un paso de «Lo que sigue».", venAsunto:"Hoy vence: {p}", venEtiqueta:"Vence hoy", venTitulo:"Un pendiente tuyo vence hoy", venPie:"Te llega porque tenés un pendiente con fecha de hoy.", cadaPaso:"Lo que sigue" },
   en: { marca:"Toldot", desc:"Action Log", prefs:"To change what you get and when: <b>My preferences → Notifications</b>.",
@@ -80,6 +82,8 @@ const TX = {
     gasPie:"You're getting this because an admin flagged one of your expenses.", gasRutina:"Routine for {m}", gasSinConcepto:"an expense with no description",
     renAsunto:"{a} sent an expense report for review: “{c}”", renEtiqueta:"Report to review", renTitulo:"{a} sent an expense report for review", renBoton:"Review the report",
     renGastos:["1 expense", "{n} expenses"], renPie:"You're getting this because you manage or review the team's expenses.",
+    renSumAsunto:["{a} added 1 receipt to a report under review: “{c}”", "{a} added {n} receipts to a report under review: “{c}”"],
+    renSumTitulo:["{a} added 1 receipt to a report under review", "{a} added {n} receipts to a report under review"], renSumEtiqueta:"Report under review",
     pasAsunto:"{a} assigned you a to-do on “{t}”", pasEtiqueta:"Assigned to-do", pasTitulo:"{a} assigned you a to-do", pasPara:"Due {f}", pasBoton:"View the to-do",
     pasPie:"You're getting this because someone assigned you a step from “What's next”.", venAsunto:"Due today: {p}", venEtiqueta:"Due today", venTitulo:"One of your to-dos is due today", venPie:"You're getting this because you have a to-do dated today.", cadaPaso:"What's next" },
   pt: { marca:"Toldot", desc:"Registro de Ações", prefs:"Para mudar o que chega e quando: <b>Minhas preferências → Notificações</b>.",
@@ -108,6 +112,8 @@ const TX = {
     gasPie:"Chega porque um administrador observou uma despesa sua.", gasRutina:"Rotina de {m}", gasSinConcepto:"uma despesa sem conceito",
     renAsunto:"{a} enviou uma prestação de contas para revisar: «{c}»", renEtiqueta:"Prestação para revisar", renTitulo:"{a} enviou uma prestação de contas para revisar", renBoton:"Revisar a prestação",
     renGastos:["1 despesa", "{n} despesas"], renPie:"Chega porque você administra ou revisa as despesas da equipe.",
+    renSumAsunto:["{a} acrescentou 1 comprovante a uma prestação em revisão: «{c}»", "{a} acrescentou {n} comprovantes a uma prestação em revisão: «{c}»"],
+    renSumTitulo:["{a} acrescentou 1 comprovante a uma prestação em revisão", "{a} acrescentou {n} comprovantes a uma prestação em revisão"], renSumEtiqueta:"Prestação em revisão",
     pasAsunto:"{a} atribuiu uma pendência a você em «{t}»", pasEtiqueta:"Pendência atribuída", pasTitulo:"{a} atribuiu uma pendência a você", pasPara:"Para {f}", pasBoton:"Ver a pendência",
     pasPie:"Chega porque alguém atribuiu a você um passo de «O que segue».", venAsunto:"Vence hoje: {p}", venEtiqueta:"Vence hoje", venTitulo:"Uma pendência sua vence hoje", venPie:"Chega porque você tem uma pendência com data de hoje.", cadaPaso:"O que segue" },
   he: { marca:"תולדות", desc:"יומן פעולות", prefs:"כדי לשנות מה מגיע ומתי: <b>ההעדפות שלי ← התראות</b>.",
@@ -136,6 +142,8 @@ const TX = {
     gasPie:"זה מגיע אליך כי מנהל/ת העיר/ה על הוצאה שלך.", gasRutina:"שגרה של {m}", gasSinConcepto:"הוצאה ללא תיאור",
     renAsunto:"{a} שלח/ה דוח הוצאות לבדיקה: «{c}»", renEtiqueta:"דוח לבדיקה", renTitulo:"{a} שלח/ה דוח הוצאות לבדיקה", renBoton:"לבדיקת הדוח",
     renGastos:["הוצאה אחת", "{n} הוצאות"], renPie:"זה מגיע אליך כי את/ה מנהל/ת או בודק/ת את הוצאות הצוות.",
+    renSumAsunto:["{a} הוסיף/ה קבלה אחת לדוח שבבדיקה: «{c}»", "{a} הוסיף/ה {n} קבלות לדוח שבבדיקה: «{c}»"],
+    renSumTitulo:["{a} הוסיף/ה קבלה אחת לדוח שבבדיקה", "{a} הוסיף/ה {n} קבלות לדוח שבבדיקה"], renSumEtiqueta:"דוח בבדיקה",
     pasAsunto:"{a} שייך/ת לך משימה ב«{t}»", pasEtiqueta:"משימה שהוקצתה", pasTitulo:"{a} שייך/ת לך משימה", pasPara:"עד {f}", pasBoton:"לצפייה במשימה",
     pasPie:"זה מגיע אליך כי מישהו/י שייך/ת לך שלב מתוך «מה הלאה».", venAsunto:"מועד היעד היום: {p}", venEtiqueta:"מסתיים היום", venTitulo:"משימה שלך מסתיימת היום", venPie:"זה מגיע אליך כי יש לך משימה עם תאריך של היום.", cadaPaso:"מה הלאה" },
 };
@@ -330,22 +338,24 @@ export function correoGasto({ autor, concepto, texto, moneda, monto, fecha, acti
 
 /* ---------- Una rendición mandada, para revisar (19/11/2026; Gastos y rendiciones, 27-gastos.sql) ---------- */
 // datos: { autor (quien la mandó), actividad (el título) o mes (AAAA-MM-01, si es la rutina del mes), gastos (cuántos),
-//          totales ({USD: 120.5, ARS: 5000}), rendicion (su id), lang }
+//          totales ({USD: 120.5, ARS: 5000}), rendicion (su id), lang, sumados }
+// Con «sumados» (16/12/2026) es lo que la persona le sumó a una que ya estaba en revisión: gastos y totales cuentan solo eso.
 export const enlaceARendicion = id => `${APP}?rendicion=${encodeURIComponent(id)}`;
-export function correoRendicion({ autor, actividad, mes, gastos, totales, rendicion, lang }){
+export function correoRendicion({ autor, actividad, mes, gastos, totales, rendicion, lang, sumados }){
   const L = idioma(lang), T = TX[L], x = lado(L);
   const donde = mes && nombreDelMes(mes, L) ? conVars(T.gasRutina, { m: nombreDelMes(mes, L) }) : recortar(actividad, 120) || T.gasSinConcepto;
   const n = Math.max(0, Number(gastos) || 0), cuantos = n === 1 ? T.renGastos[0] : conVars(T.renGastos[1], { n });
   const monedas = Object.keys(totales || {}).filter(k => /^[A-Z]{3}$/.test(k)).sort((a, b) => a === "USD" ? -1 : b === "USD" ? 1 : a.localeCompare(b)).slice(0, 6);
   const plata = monedas.map(k => montoContable(k, totales[k])).filter(Boolean).join(" · ");
   const detalle = [cuantos, plata].filter(Boolean).join(" · ");
-  const linea = asunto(conVars(T.renAsunto, { a: autor, c: donde }));
+  const uno = n === 1 ? 0 : 1;
+  const linea = asunto(conVars(sumados ? T.renSumAsunto[uno] : T.renAsunto, { a: autor, c: donde, n }));
   const url = enlaceARendicion(rendicion);
   return {
     subject: linea,
     text: `${linea}.\n\n${donde}${detalle ? `\n${detalle}` : ""}\n\n${T.renBoton}: ${url}\n`,
     html: marco({ lang: L,
-      pre: `${linea}.`, etiqueta: T.renEtiqueta, titulo: conVars(T.renTitulo, { a: suyo(esc(autor)) }),
+      pre: `${linea}.`, etiqueta: sumados ? T.renSumEtiqueta : T.renEtiqueta, titulo: conVars(sumados ? T.renSumTitulo[uno] : T.renTitulo, { a: suyo(esc(autor)), n }),
       cuerpo: `<table role="presentation" cellpadding="0" cellspacing="0" width="100%" dir="${x.dir}" style="background:${C.suave};border-radius:14px;"><tr><td style="padding:14px 18px;">
         <div dir="auto" style="font-size:16px;font-weight:700;">🧾 ${suyo(esc(donde))}</div>
         ${detalle ? `<div dir="auto" style="font-size:13px;color:${C.gris};margin-top:4px;">${esc(detalle)}</div>` : ""}

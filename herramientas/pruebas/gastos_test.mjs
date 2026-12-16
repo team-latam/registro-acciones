@@ -262,8 +262,10 @@ for(const [quien, nombre, gastos, rotulo] of [[ANA.email, ANA.name, { prendido: 
   eq("…una vez", (await rpcs(p, "gastos_rendicion_enviar")), [{ p_id: "ren_mvd" }]);
   eq("mandada, sus gastos dicen «En revisión», como la rendición", await hasta(p, () => [...document.querySelectorAll(".gx-filas .gx-chip:not([data-drive])")].every(c => c.textContent === "En revisión")
     && document.querySelectorAll(".gx-filas .gx-chip").length > 0), true);
-  eq("mandada, dice que la está revisando un admin y no se puede tocar", await p.evaluate(() => [/^La mandaste el /.test((document.querySelector(".gx-paso b") || {}).textContent || ""),
-    (document.querySelector('.gx-camino [aria-current="step"]') || {}).textContent, !document.querySelector('[data-action="gastos-subir"]'), !document.querySelector('[data-action="gastos-enviar"]')]), [true, "4En revisión", true, true]);
+  // Lo único que se puede es sumarle un comprobante que faltaba (16/12/2026; gastos_sumar_test.mjs).
+  eq("mandada, dice que la está revisando un admin y no se puede tocar (solo sumarle un comprobante)", await p.evaluate(() => [/^La mandaste el /.test((document.querySelector(".gx-paso b") || {}).textContent || ""),
+    (document.querySelector('.gx-camino [aria-current="step"]') || {}).textContent, [...document.querySelectorAll('[data-action="gastos-subir"]')].map(b => b.textContent.trim()), !document.querySelector('[data-action="gastos-enviar"]')]),
+    [true, "4En revisión", ["📎 Sumar un comprobante"], true]);
   await p.click('[data-action="gasto-abrir"][data-id="gx2"]'); await p.waitForSelector("#gastoOverlay:not([hidden])");
   eq("un gasto mandado se ve como texto, sin campos apagados, y no se cambia", await p.evaluate(() => [document.getElementById("gxConcepto").tagName,
     document.querySelectorAll("#gastoBody .gx-v-form > :not(.gx-observar) :is(input, select, textarea, .gx-opc)").length, !!document.querySelector("#gastoBody .gx-res"),

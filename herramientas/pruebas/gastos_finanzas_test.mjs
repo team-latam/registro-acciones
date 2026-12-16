@@ -51,7 +51,9 @@ const datos = ({ conAbierta } = {}) => {
       g({ id: "x3", rendicion_id: "re_x", fecha: `${Y}-03-03`, concepto: "Pasaje", tipo: "pasaje", monto: 200 }),
       g({ id: "x4", autor: FIN.email, rendicion_id: "re_f", fecha: `${Y}-03-04`, concepto: "Almuerzo", tipo: "comida", monto: 25, estado: "enviado" }),
       g({ id: "x5", autor: DIEGO.email, rendicion_id: "re_p", fecha: `${Y - 1}-02-12`, concepto: "Del año pasado", tipo: "comida", monto: 300 }),
-      g({ id: "x6", autor: ANA.email, rendicion_id: "re_a", fecha: `${Y}-02-11`, concepto: "Sin confirmar", tipo: "comida", monto: 999, estado: "borrador" }),
+      // Un borrador de Ana, que no cuenta en ningún número. Sin vincular: dentro de re_a, que está en revisión, querría decir
+      // que se lo está sumando (16/12/2026), y mientras tanto esa rendición no se aprueba.
+      g({ id: "x6", autor: ANA.email, rendicion_id: null, fecha: `${Y}-02-11`, concepto: "Sin confirmar", tipo: "comida", monto: 999, estado: "borrador" }),
     ],
     gastos_comentarios: [], gastos_cambios: [], gastos_movimientos: [],
   });

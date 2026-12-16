@@ -27,6 +27,7 @@ insert into public.gastos_rendiciones (id, autor, rutina_mes, titulo, estado, en
   ('a0000000-0000-4000-8000-0000000000a5', 'ana@x.com', '2026-05-01', 'Vacía', 'abierta', null, null, null),
   ('a0000000-0000-4000-8000-0000000000a6', 'ana@x.com', '2026-04-01', 'Reabierta', 'abierta', null, null, null),
   ('a0000000-0000-4000-8000-0000000000a7', 'ana@x.com', '2026-03-01', 'Solo total', 'abierta', null, null, null),
+  ('a0000000-0000-4000-8000-0000000000a8', 'ana@x.com', '2026-02-01', 'Enviada con algo por sumar', 'enviada', now() - interval '1 day', null, null),
   ('b0000000-0000-4000-8000-0000000000b1', 'benny@team-latam.com', '2026-09-01', 'De Benny', 'enviada', now(), null, null);
 insert into public.gastos_rendiciones (id, autor, post_id, titulo, estado) values ('d0000000-0000-4000-8000-0000000000d1', 'diego@x.com', 'p1', 'De Diego en Lima', 'abierta');
 update public.gastos_rendiciones set total_manual = '{"USD": 50}' where id = 'a0000000-0000-4000-8000-0000000000a7';
@@ -40,7 +41,9 @@ insert into public.gastos (id, autor, rendicion_id, estado, fecha, concepto, tip
   ('c0000000-0000-4000-8000-0000000000c7', 'ana@x.com', null, 'borrador', null, '', null),
   ('c0000000-0000-4000-8000-0000000000c8', 'ana@x.com', 'a0000000-0000-4000-8000-0000000000a6', 'aprobado', '2026-04-02', 'Taxi', 'transporte'),
   ('c0000000-0000-4000-8000-0000000000c9', 'benny@team-latam.com', 'b0000000-0000-4000-8000-0000000000b1', 'enviado', '2026-09-02', 'Taxi', 'transporte'),
-  ('c0000000-0000-4000-8000-0000000000ca', 'ana@x.com', 'a0000000-0000-4000-8000-0000000000a4', 'confirmado', '2026-06-03', 'Taxi', 'transporte');
+  -- Lo que Ana le está sumando a una que ya está en revisión (16/12/2026): confirmado, todavía sin sumar.
+  ('c0000000-0000-4000-8000-0000000000ca', 'ana@x.com', 'a0000000-0000-4000-8000-0000000000a8', 'confirmado', '2026-06-03', 'Taxi', 'transporte'),
+  ('c0000000-0000-4000-8000-0000000000cb', 'ana@x.com', 'a0000000-0000-4000-8000-0000000000a8', 'enviado', '2026-02-03', 'Hotel', 'alojamiento');
 insert into public.gastos_movimientos (id, persona, tipo, fecha, moneda, monto, estado, cargado_por, confirmado_por, confirmado_el) values
   ('e0000000-0000-4000-8000-0000000000e1', 'ana@x.com', 'recibido', '2026-09-01', 'USD', 100, 'pendiente', 'ana@x.com', null, null),
   ('e0000000-0000-4000-8000-0000000000e2', 'ana@x.com', 'recibido', '2026-09-02', 'USD', 50, 'confirmado', 'benny@team-latam.com', 'benny@team-latam.com', now());
@@ -111,6 +114,18 @@ insert into casos (nombre, quien, sentencia, esperado) values
   ('mandar: sin nada para mandar', 'ana@x.com', $s$select public.gastos_rendicion_enviar('a0000000-0000-4000-8000-0000000000a5')::text$s$, 'ERR No hay nada para mandar'),
   ('mandar: con gastos sin confirmar', 'ana@x.com', $s$select public.gastos_rendicion_enviar('a0000000-0000-4000-8000-0000000000a1')::text$s$, 'ERR Faltan confirmar 1 gasto(s)'),
   ('mandar: con solo un total rápido, sí', 'ana@x.com', $s$select public.gastos_rendicion_enviar('a0000000-0000-4000-8000-0000000000a7')::text$s$, 'true'),
+  -- ----- sumarle algo a una que ya está en revisión (16/12/2026) -----
+  ('sumar: no es de Diego', 'diego@x.com', $s$select public.gastos_rendicion_sumar('a0000000-0000-4000-8000-0000000000a8')::text$s$, 'ERR Esa rendición no es tuya'),
+  ('sumar: una administradora no la suma por Ana', 'otra@x.com', $s$select public.gastos_rendicion_sumar('a0000000-0000-4000-8000-0000000000a8')::text$s$, 'ERR Esa rendición no es tuya'),
+  ('sumar: una que no existe', 'ana@x.com', $s$select public.gastos_rendicion_sumar('a0000000-0000-4000-8000-0000000000ff')::text$s$, 'ERR Esa rendición no es tuya'),
+  ('sumar: con Gastos cerrado al equipo, no', 'ana@x.com', $s$#insert into public.app_config(key, value) values ('preferences', '{"gastos": {"abierto": false}}') ;; select public.gastos_rendicion_sumar('a0000000-0000-4000-8000-0000000000a8')::text$s$, 'ERR Esa rendición no es tuya'),
+  ('sumar: a una abierta, no (esa se manda)', 'ana@x.com', $s$select public.gastos_rendicion_sumar('a0000000-0000-4000-8000-0000000000a1')::text$s$, 'ERR Se le suma algo a una rendición que está en revisión'),
+  ('sumar: a una aprobada, no (esa se reabre)', 'ana@x.com', $s$select public.gastos_rendicion_sumar('a0000000-0000-4000-8000-0000000000a3')::text$s$, 'ERR Se le suma algo a una rendición que está en revisión'),
+  ('sumar: sin nada nuevo', 'ana@x.com', $s$select public.gastos_rendicion_sumar('a0000000-0000-4000-8000-0000000000a4')::text$s$, 'ERR No hay nada nuevo para sumar'),
+  ('sumar: con lo nuevo todavía en borrador, no', 'ana@x.com', $s$update public.gastos set estado = 'borrador' where id = 'c0000000-0000-4000-8000-0000000000ca' ;; select public.gastos_rendicion_sumar('a0000000-0000-4000-8000-0000000000a8')::text$s$, 'ERR Faltan confirmar 1 gasto(s)'),
+  ('sumar: lo confirmado pasa a la revisión con la hora; la rendición sigue en revisión y con la misma fecha de envío', 'ana@x.com', $s$select public.gastos_rendicion_sumar('a0000000-0000-4000-8000-0000000000a8')::text ;; select estado || ':' || (sumado_el is not null)::text from public.gastos where id = 'c0000000-0000-4000-8000-0000000000ca' ;; select estado || ':' || (enviada_el < now() - interval '23 hours')::text from public.gastos_rendiciones where id = 'a0000000-0000-4000-8000-0000000000a8' ;; select (sumado_el is null)::text from public.gastos where id = 'c0000000-0000-4000-8000-0000000000cb'$s$, '1/enviado:true/enviada:true/true'),
+  ('sumar: la hora de «sumado» no la escribe nadie desde el navegador', 'ana@x.com', $s$update public.gastos set sumado_el = now() where id = 'c0000000-0000-4000-8000-0000000000ca' ;; select (sumado_el is null)::text from public.gastos where id = 'c0000000-0000-4000-8000-0000000000ca'$s$, 'true'),
+  ('sumar: y se borra si el gasto pasa a otra rendición', 'ana@x.com', $s$#update public.gastos set sumado_el = now() where id = 'c0000000-0000-4000-8000-0000000000c2' ;; update public.gastos set rendicion_id = 'a0000000-0000-4000-8000-0000000000a8' where id = 'c0000000-0000-4000-8000-0000000000c2' ;; select (sumado_el is null)::text from public.gastos where id = 'c0000000-0000-4000-8000-0000000000c2'$s$, 'true'),
   ('mandar: con el borrador confirmado, sí, y los gastos pasan a enviados', 'ana@x.com', $s$update public.gastos set estado = 'confirmado', fecha = '2026-09-03', concepto = 'x', tipo = 'comida' where id = 'c0000000-0000-4000-8000-0000000000c1' ;; select public.gastos_rendicion_enviar('a0000000-0000-4000-8000-0000000000a1')::text ;; select string_agg(estado, ',' order by id) from public.gastos where rendicion_id = 'a0000000-0000-4000-8000-0000000000a1'$s$, 'true/enviado,enviado'),
   -- ----- borrar una rendición entera -----
   ('borrar rendición: no es de Diego', 'diego@x.com', $s$select public.gastos_rendicion_borrar('a0000000-0000-4000-8000-0000000000a1')::text$s$, 'ERR Esa rendición no es tuya'),
@@ -155,6 +170,9 @@ insert into casos (nombre, quien, sentencia, esperado) values
   ('aprobar: una abierta, no', 'otra@x.com', $s$select public.gastos_rendicion_aprobar('a0000000-0000-4000-8000-0000000000a5')::text$s$, 'ERR Se aprueba una rendición mandada y sin observaciones pendientes'),
   ('aprobar: una con un gasto observado, no', 'otra@x.com', $s$select public.gastos_rendicion_aprobar('a0000000-0000-4000-8000-0000000000a2')::text$s$, 'ERR Se aprueba una rendición mandada y sin observaciones pendientes'),
   ('aprobar: una mandada y limpia, sí; sus gastos quedan aprobados con la hora', 'otra@x.com', $s$select public.gastos_rendicion_aprobar('a0000000-0000-4000-8000-0000000000a4')::text ;; select estado || ':' || (aprobado_el is not null)::text from public.gastos where id = 'c0000000-0000-4000-8000-0000000000c6' ;; select aprobada_por from public.gastos_rendiciones where id = 'a0000000-0000-4000-8000-0000000000a4'$s$, 'true/aprobado:true/otra@x.com'),
+  ('aprobar: con algo que Ana le está sumando, todavía no', 'otra@x.com', $s$select public.gastos_rendicion_aprobar('a0000000-0000-4000-8000-0000000000a8')::text$s$, 'ERR Le están sumando un comprobante: se aprueba cuando termine de sumarlo'),
+  ('aprobar: ni con lo nuevo en borrador', 'otra@x.com', $s$#update public.gastos set estado = 'borrador' where id = 'c0000000-0000-4000-8000-0000000000ca' ;; select public.gastos_rendicion_aprobar('a0000000-0000-4000-8000-0000000000a8')::text$s$, 'ERR Le están sumando un comprobante: se aprueba cuando termine de sumarlo'),
+  ('aprobar: ya sumado, sí, con lo sumado adentro', 'otra@x.com', $s$#update public.gastos set estado = 'enviado' where id = 'c0000000-0000-4000-8000-0000000000ca' ;; select public.gastos_rendicion_aprobar('a0000000-0000-4000-8000-0000000000a8')::text ;; select string_agg(estado, ',' order by id) from public.gastos where rendicion_id = 'a0000000-0000-4000-8000-0000000000a8'$s$, 'true/aprobado,aprobado'),
   ('aprobar: Finanzas también', 'fin@x.com', $s$select public.gastos_rendicion_aprobar('a0000000-0000-4000-8000-0000000000a4')::text$s$, 'true'),
   ('aprobar: la propia de Benny no la aprueba Benny si hay otros admin', 'benny@team-latam.com', $s$select public.gastos_rendicion_aprobar('b0000000-0000-4000-8000-0000000000b1')::text$s$, 'ERR La tuya la aprueba otro admin o Finanzas'),
   ('aprobar: la de Benny la aprueba otra administradora', 'otra@x.com', $s$select public.gastos_rendicion_aprobar('b0000000-0000-4000-8000-0000000000b1')::text$s$, 'true'),
