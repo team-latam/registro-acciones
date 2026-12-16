@@ -1,6 +1,6 @@
 # Gastos y rendiciones — el módulo nuevo (en construcción)
 
-> **16/12/2026 (en la rama, esperando el OK del usuario):** sumarle un comprobante a una rendición que **ya está en revisión**, sin sacarla
+> **16/12/2026 (pasado a `main` ese día con el OK del usuario —«Subilo.»—, después de ver cinco capturas del iPhone):** sumarle un comprobante a una rendición que **ya está en revisión**, sin sacarla
 > de revisión (lo pidió el usuario: mandó la de un viaje y se dio cuenta tarde de que le faltaba uno). En la suya, en revisión, está
 > **«📎 Sumar un comprobante»**: se sube, se revisa y confirma como siempre, y **«Sumar a la revisión»** lo pasa a la revisión
 > (`gastos_rendicion_sumar`; la rendición sigue «enviada» y su fecha de envío no cambia). A admins y Finanzas les llega el correo
