@@ -44,13 +44,14 @@ decisiones de arquitectura.
   tiene nombres y teléfonos de personas: **no se commitea ni se embebe en
   ninguna página** (el repo y el sitio son públicos). Los datos de la demo
   del video son inventados: nunca ponerle datos reales.
-- **El dominio `team-latam.com` vence el 12/12/2026** (el correo del equipo
-  y el login del admin dependen de él; detalle en `docs/ESTADO.md`). **Antes
-  del 1/12 no mencionárselo, ni de pasada en los cierres de cada tanda**
-  (lo pidió explícitamente el 14/10/2026). Desde el 1/12, al empezar
-  cualquier sesión, recordárselo y guiarlo paso a paso para renovarlo; y
-  **el 5/12** avisarle puntualmente (hay un recordatorio programado; si no
-  llega, hacerlo igual).
+- **El dominio `team-latam.com` se renueva cada año en diciembre** (el correo
+  del equipo y el login del admin dependen de él; detalle en `docs/ESTADO.md`).
+  La de 2026 ya está hecha (el usuario lo confirmó el 16/12/2026); el próximo
+  vencimiento sería el **12/12/2027**. **Antes del 1/12/2027 no mencionárselo,
+  ni de pasada en los cierres de cada tanda** (lo pidió explícitamente el
+  14/10/2026). Desde el 1/12/2027, al empezar cualquier sesión, recordárselo y
+  guiarlo paso a paso para confirmar que se renovó; y **el 5/12/2027**
+  avisarle puntualmente.
 - Claude no puede crear repos en la cuenta `team-latam` (es una cuenta de
   usuario; la conexión de GitHub no tiene ese permiso).
 - **Datos de personas y llaves, nunca enteros en el repo** (es público): ni en

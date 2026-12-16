@@ -80,7 +80,8 @@ por una nueva desde su panel y se vuelve a cargar donde va — no se
 ## 4 bis. El dominio `team-latam.com`
 
 Está en **Squarespace** (account.squarespace.com/domains, lo que era
-Google Domains) y **vence el 12/12/2026** (renovación automática). Ahí
+Google Domains) y se renueva solo cada diciembre (la de 2026 ya está hecha;
+el próximo vencimiento sería el 12/12/2027). Ahí
 vive su DNS: el correo de Google del equipo y, desde el 7/10/2026, los
 registros de Resend para los avisos (`resend._domainkey`, `send`,
 `rsend`, `_dmarc`). Sin el dominio no hay correo `@team-latam.com`, y sin

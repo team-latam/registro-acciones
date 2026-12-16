@@ -137,15 +137,18 @@ para bajar una.
 
 `team-latam.com` (el correo del equipo, y desde el 7/10/2026 el remitente
 de los avisos de Resend) está en **Squarespace**
-(account.squarespace.com/domains, la ex Google Domains) y **vence el
-12/12/2026**, con renovación automática: confirmar antes de esa fecha que
-se renovó y que la tarjeta sigue vigente. Si se cae el dominio, se cae el
-correo `@team-latam.com` y con él el login del admin.
+(account.squarespace.com/domains, la ex Google Domains) y se renueva
+solo cada año, en diciembre. **La renovación de 2026 ya está hecha** (el
+usuario lo confirmó el 16/12/2026); el próximo vencimiento sería el
+**12/12/2027** (si hace falta la fecha exacta, se mira en Squarespace).
+Cada diciembre: confirmar que se renovó y que la tarjeta sigue vigente. Si
+se cae el dominio, se cae el correo `@team-latam.com` y con él el login
+del admin.
 
 Lo que pidió el usuario sobre esto (y que sigue en `CLAUDE.md`, porque
 vale en cada sesión): antes del 1/12 no mencionárselo; desde el 1/12,
 recordárselo al empezar cualquier sesión y guiarlo paso a paso; el 5/12,
-avisarle puntualmente (hay un recordatorio programado).
+avisarle puntualmente.
 
 ## Lo de GitHub
 
