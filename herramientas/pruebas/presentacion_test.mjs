@@ -22,6 +22,11 @@ const eq = (n, g, w) => { const a = JSON.stringify(g), x = JSON.stringify(w); if
 const cierre = { v: 2, partes: [{ tipo: "cierre", fuente: { name: "Formulario de Cierre.docx" }, lugar: "Rosario, Argentina", duracion: "", ejecutivo: "",
   objetivos: [{ t: "Conocer a los jóvenes del club", logrado: "si" }, { t: "Presentar el curso de verano", logrado: "si" }, { t: "Anotar 20 inscriptos", logrado: "parcial" }], pasos: [] }] };
 // Datos controlados: todo pasó hoy (así siempre cae en el año en curso) y una visita dentro de 20 días.
+// La visita planeada va dentro de 20 días, pero sin pasarse del año: el «Mes a mes» es del año en curso y, desde el
+// 11/12, a 20 días ya caía en enero y la prueba fallaba hasta fin de año (pasó el 16/12/2026). El 31/12 no queda
+// ningún día por delante en el año: ese día va al 1/1 y lo del rayado no se mira.
+const QUEDAN = (() => { const h = new Date(process.env.AHORA_FIJO ? +process.env.AHORA_FIJO : Date.now()); return Math.round((Date.UTC(h.getUTCFullYear(), 11, 31) - Date.UTC(h.getUTCFullYear(), h.getUTCMonth(), h.getUTCDate())) / 86400000); })();
+const ADELANTE = Math.max(1, Math.min(20, QUEDAN));
 const datos = () => {
   const base = BASE();
   base.replies = [];
@@ -30,7 +35,7 @@ const datos = () => {
     post({ id: "q2", title: "Curso de verano", d: 0, start: dia(0), end: dia(0), a: 2, type: "curso", scopes: [ciudad("Uruguay", "Montevideo")] }),
     post({ id: "q3", title: "Visita a Santiago", d: 0, start: dia(0), end: dia(0), a: 1, type: "visita", scopes: [ciudad("Chile", "Santiago")] }),
     post({ id: "q4", title: "Seminario de seguridad", d: 0, start: dia(0), end: dia(0), a: 3, type: "seminario", scopes: [{ type: "region", region: "Cono Sur" }] }),
-    post({ id: "q5", title: "Visita a San Pablo", d: -20, start: dia(-20), end: dia(-20), a: 0, type: "visita", scopes: [ciudad("Brasil", "São Paulo")] }),
+    post({ id: "q5", title: "Visita a San Pablo", d: -ADELANTE, start: dia(-ADELANTE), end: dia(-ADELANTE), a: 0, type: "visita", scopes: [ciudad("Brasil", "São Paulo")] }),
   ];
   return base;
 };
@@ -64,7 +69,7 @@ const abrir = async p => { await tab(p, "reportes"); await p.waitForSelector(".r
   eq("«Qué hicimos»: por tipo", await p.evaluate(() => [document.querySelector("#presEscena .ps-tit").textContent.trim(), document.querySelectorAll("#presEscena .ps-barras li").length]), ["Qué hicimos", 3]);
   await p.keyboard.press("ArrowRight");
   eq("«Mes a mes»: doce columnas", await p.evaluate(() => [document.querySelector("#presEscena .ps-tit").textContent.trim(), document.querySelectorAll("#presEscena .ps-col").length]), ["Mes a mes", 12]);
-  eq("…y como hay una planeada (barra rayada), una leyenda dice qué es lo rayado", await p.evaluate(() => [document.querySelectorAll("#presEscena .ps-barra.plan").length > 0, /Rayado: actividades planeadas/.test((document.querySelector("#presEscena .ps-leyenda") || {}).textContent || "")]), [true, true]);
+  if(QUEDAN >= 1) eq("…y como hay una planeada (barra rayada), una leyenda dice qué es lo rayado", await p.evaluate(() => [document.querySelectorAll("#presEscena .ps-barra.plan").length > 0, /Rayado: actividades planeadas/.test((document.querySelector("#presEscena .ps-leyenda") || {}).textContent || "")]), [true, true]);
   await p.keyboard.press("ArrowRight");
   eq("«Lo más destacado»: tarjetas de las actividades (sin foto: el ícono del tipo)", await p.evaluate(() => [document.querySelector("#presEscena .ps-tit").textContent.trim(), document.querySelectorAll("#presEscena .ps-card").length, document.querySelectorAll("#presEscena .ps-card img").length, document.querySelectorAll("#presEscena .ps-card .ps-ico").length]), ["Lo más destacado", 3, 0, 3]);
   await p.keyboard.press("ArrowRight");
@@ -73,7 +78,7 @@ const abrir = async p => { await tab(p, "reportes"); await p.waitForSelector(".r
   eq("«Lo logrado»: 2 de 3 objetivos, y cuáles", await p.evaluate(() => [document.querySelector("#presEscena .ps-tit").textContent.trim(), document.querySelector("#presEscena .ps-nums b").textContent, document.querySelector("#presEscena .ps-nums span").textContent.trim(), [...document.querySelectorAll("#presEscena .ps-lista li")].map(e => e.textContent.trim())]),
     ["Lo logrado", "2", "de 3 objetivos logrados", ["✓ Conocer a los jóvenes del club", "✓ Presentar el curso de verano"]]);
   await p.keyboard.press("ArrowRight");
-  eq("«Lo que viene»: la visita de dentro de 20 días", await p.evaluate(() => [document.querySelector("#presEscena .ps-tit").textContent.trim(), [...document.querySelectorAll("#presEscena .ps-lista li")].map(e => /Visita a San Pablo/.test(e.textContent))]), ["Lo que viene", [true]]);
+  eq("«Lo que viene»: la visita planeada (dentro de 20 días, o antes si se termina el año)", await p.evaluate(() => [document.querySelector("#presEscena .ps-tit").textContent.trim(), [...document.querySelectorAll("#presEscena .ps-lista li")].map(e => /Visita a San Pablo/.test(e.textContent))]), ["Lo que viene", [true]]);
   eq("en la última, el botón de adelante está apagado", await p.$eval("#presSig", e => e.disabled), true);
   await p.keyboard.press("ArrowRight");
   eq("y más allá de la última no pasa nada", (await actual(p))[0], "Diapositiva 8 de 8");
