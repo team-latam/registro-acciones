@@ -261,8 +261,8 @@ planilla (por si alguien la editó) y se detiene si no la reconoce (solapa que n
     cargar. Con un puente de antes (sin `version: 2`), la función no muestra ni carga nada: «Falta pegar el puente nuevo de Google». La palabra `pedido` del puente
     viejo ahora también tiene su texto.
   - Pruebas: la planilla de mentira ahora tiene listas estrictas que cortan como Apps Script (`_pruebas/puente_planilla.mjs`); las nuevas fallan contra el código de antes.
-  **Falta:** el OK del usuario (con capturas) para pasarlo a `main`; después, que pegue el puente versión 2, borre la copia de prueba vieja de
-  «Registro › Pruebas de Toldot» y vuelva a probar.
+  **Llegó a `main` el 22/12/2026** con el OK del usuario («Si», después de ver 3 capturas). **Falta:** que pegue el puente versión 2 (806 líneas; se le pasó
+  entero en el chat), borre la copia de prueba vieja de «Registro › Pruebas de Toldot» y vuelva a probar.
 
 ### Viajes con varios destinos (28/11/2026; **llegó a `main` la noche del 28/11/2026**, junto con la etapa 2: ver el aviso de arriba, auditoría K7)
 

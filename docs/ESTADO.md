@@ -95,7 +95,7 @@ propuso y cómo quedó, en la sección «Etapa 3» de `docs/rendicion-gastos/REA
 **Hecho el 22/12/2026:** el usuario lo actualizó desde el iPhone y el iPad (el 22/12 se lo volvimos a pasar entero en el chat; el editor de Apps Script no deja «seleccionar todo» en el iPhone ni en el iPad) y el puente ya lee
 las planillas. **Pero la primera carga de prueba se cortó a la mitad:** las columnas de su planilla tienen listas desplegables estrictas («Quién pagó ?», «Factura» con «Si» sin tilde, «Moneda»…) y Toldot mandaba
 valores que no están en la lista. **Arreglado en la rama el 22/12/2026** (puente versión 2: escribe la opción de cada lista, revisa todo antes y no deja filas a
-medias). **Falta:** su OK para `main`, que pegue el puente nuevo, borre la copia de prueba vieja y vuelva a probar. Detalle en `docs/rendicion-gastos/README.md` (Etapa 3).
+medias). Llegó a `main` el 22/12/2026 con su OK («Si»). **Falta:** que pegue el puente nuevo (versión 2), borre la copia de prueba vieja y vuelva a probar. Detalle en `docs/rendicion-gastos/README.md` (Etapa 3).
 
 **Lo que tiene que hacer el usuario para que Drive empiece a copiar:** (1) pegar el link de la carpeta «Registro» en Administración › Gastos › Copia a Drive y tocar «Comprobar»; (2) mirar «Así se copiaría» con
 gastos de verdad; (3) prender el interruptor (viene apagado; con él apagado no se copia nada). La llave de la cuenta de Gastos (`GOOGLE_CUENTA_GASTOS`) ya se cargó el 28/11. **Conviene hacerlo recién cuando K1 esté
