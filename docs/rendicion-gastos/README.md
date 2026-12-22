@@ -241,6 +241,10 @@ planilla (por si alguien la editó) y se detiene si no la reconoce (solapa que n
   idiomas, celular y hebreo).
 - **Falta:** el OK del usuario con capturas para llevarlo a `main` (al llegar, `33-gastos-planilla.sql` se aplica a la base real y la función se publica), después probar la copia de prueba con una rendición de verdad, y recién con el
   OK pasar a la planilla real. «Procesado» sigue vacía (el usuario no contestó).
+- **El puente, actualizado el 22/12/2026** (el usuario preguntó por qué la carga «no le pasaba de forma correcta»; el código nuevo ya estaba pegado en su editor, pero no se sabe si se había publicado la versión nueva). Con el puente viejo, la vista dice solo «Google falló o tardó»
+  (el puente viejo contesta `pedido` a las acciones de la planilla, y la app no tiene un texto para eso). Lo actualizó desde el iPhone y el iPad: el editor de Apps Script no deja «seleccionar todo» en el iPhone ni en el iPad, así que
+  para el teléfono se le propuso un archivo nuevo (＋ › Secuencia de comandos), pegar ahí y eliminar «Código.gs» desde su menú ⋮. La primera vista anduvo con su rutina de noviembre: las 12 filas salieron «Ya está»
+  (la planilla ya las tenía, cargadas antes a mano o con la skill), así que no había nada nuevo para cargar. **Falta:** la primera carga de prueba con filas nuevas y, con su OK, pasar a la real.
 
 ### Viajes con varios destinos (28/11/2026; **llegó a `main` la noche del 28/11/2026**, junto con la etapa 2: ver el aviso de arriba, auditoría K7)
 
