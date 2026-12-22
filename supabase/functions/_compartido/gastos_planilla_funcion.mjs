@@ -15,6 +15,11 @@
    `filas` las arma la app, en castellano y listas para escribir (gastos_planilla.mjs). `como` es «fin» (todo en el mes en que termina el viaje) o
    «cada» (cada gasto en su mes): se pregunta solo cuando el viaje cruza de mes.
 
+   Las listas desplegables de la planilla (desde el 22/12/2026): el puente dice qué escribiría distinto de lo que mandó la app para que entre en
+   cada lista («Sí» → «Si», el nombre de la persona como lo tiene la lista…) y qué no entra en ninguna. La vista muestra las filas YA AJUSTADAS (lo
+   que va a quedar) y los problemas de las filas nuevas; con un problema no se carga nada, en ninguna solapa. Con un puente de antes de eso
+   (sin `version` 2) no se muestra ni se carga nada: dejaba filas a medias («puente-viejo»: hay que pegar el puente nuevo).
+
    Quién puede, a dónde va y en qué modo: no lo decide esta función ni el navegador: lo dice la base CON LA SESIÓN de quien llama
    (`gastos_planilla_destino`: la carpeta «Registro», los nombres con los que se busca la carpeta de la persona, el modo y cuáles gastos son de esa
    rendición y están aprobados). El navegador solo manda las filas, y cada una tiene que ser de un gasto de esa rendición. Esta función nunca escribe
@@ -24,11 +29,16 @@
    ====================================================================== */
 import { encabezados } from "./web.mjs";
 import { leerPuente } from "./gastos_drive.mjs";
-import { esUuid, validarFilas, repartir, opcionesDeMes, celdasDe, totalesPorMoneda, pedirAlPuente } from "./gastos_planilla.mjs";
+import { esUuid, validarFilas, repartir, opcionesDeMes, celdasDe, totalesPorMoneda, pedirAlPuente, conAjustes, limpiarProblemas, CAMPOS } from "./gastos_planilla.mjs";
 
 class SinSesion extends Error {}
 const ACCIONES = ["vista", "cargar", "deshacer", "buscar"];
 const urlDeLaPlanilla = id => `https://docs.google.com/spreadsheets/d/${id}/edit`;
+const VERSION_PUENTE = 2;
+// En qué columna está cada dato (para marcar en la vista la celda con un problema): solo campos conocidos y números razonables.
+const columnasLimpias = c => Object.fromEntries(Object.entries(c && typeof c === "object" ? c : {}).filter(([k, v]) => CAMPOS.includes(k) && Number.isInteger(v) && v >= 1 && v <= 500));
+// Para la app, sin los números de fila (que son de la lista que se le mandó al puente): cuántas filas tienen ese problema.
+const paraLaApp = ps => ps.map(({ filas, ...p }) => ({ ...p, n: filas.length }));
 
 export async function atender(req, { env, fetch: traer = fetch, ahora = Date.now } = {}){
   const h = encabezados(req.headers.get("origin"));
@@ -117,34 +127,56 @@ export async function atender(req, { env, fetch: traer = fetch, ahora = Date.now
     const mirar = g => alPuente({ accion: "planilla_ver", registro: d.registro, anio: g.anio, persona: d.nombres, solapa: g.solapa, modo: d.modo, filas: g.filas });
     // Qué pasa con cada fila: ya cargada (por Toldot), parecida a una que la planilla ya tenía, o nueva.
     const estadoDe = (f, i, ver) => cargados.has(f.id) || ver.estados[i] === "toldot" ? "ya-cargada" : ver.estados[i] === "parecida" ? "parecida" : "nueva";
-
-    if(accion === "vista"){
-      const salida = [];
+    // Mira cada solapa: { ver, estados, problemas (solo los de filas nuevas: lo que no se escribe no frena nada) } o { fallo: motivo y lo que lo explica }.
+    const mirarTodo = async () => {
+      const vistos = [];
       for(const g of grupos){
         const ver = await mirar(g);
         if(!ver.ok || !Array.isArray(ver.estados) || ver.estados.length !== g.filas.length)
-          return responder({ ...base0, listo: false, motivo: ver.motivo || "google", solapa: g.solapa, solapas: ver.solapas, faltan: ver.faltan });
-        const cabecera = Array.isArray(ver.cabecera) ? ver.cabecera.map(x => String(x ?? "")) : [];
-        salida.push({ solapa: g.solapa, anio: g.anio, planilla: String(ver.nombre ?? ""), copia: ver.copia, ultima: ver.ultima, desde: ver.desde, cabecera,
-          filas: g.filas.map((f, i) => ({ id: f.id, estado: estadoDe(f, i, ver), celdas: celdasDe(cabecera, ver.columnas, f) })) });
+          return { fallo: { motivo: ver.motivo || "google", solapa: g.solapa, solapas: ver.solapas, faltan: ver.faltan } };
+        if(!(ver.version >= VERSION_PUENTE)) return { fallo: { motivo: "puente-viejo", solapa: g.solapa } };
+        const estados = g.filas.map((f, i) => estadoDe(f, i, ver));
+        const problemas = limpiarProblemas(ver.problemas, g.filas.length).map(p => ({ ...p, filas: p.filas.filter(i => estados[i] === "nueva") })).filter(p => p.filas.length);
+        vistos.push({ g, ver, estados, problemas });
       }
-      const nuevas = salida.flatMap(g => g.filas.map((f, i) => ({ ...f, fila: grupos.find(x => x.solapa === g.solapa).filas[i] }))).filter(f => f.estado === "nueva");
+      return { vistos };
+    };
+
+    if(accion === "vista"){
+      const { vistos, fallo } = await mirarTodo();
+      if(fallo) return responder({ ...base0, listo: false, ...fallo });
+      const salida = vistos.map(({ g, ver, estados, problemas }) => {
+        const cabecera = Array.isArray(ver.cabecera) ? ver.cabecera.map(x => String(x ?? "")) : [];
+        const ajustes = Array.isArray(ver.ajustes) ? ver.ajustes : [];
+        return { solapa: g.solapa, anio: g.anio, planilla: String(ver.nombre ?? ""), copia: ver.copia, ultima: ver.ultima, desde: ver.desde, cabecera, columnas: columnasLimpias(ver.columnas),
+          problemas: paraLaApp(problemas),
+          // Cada fila como va a quedar en la planilla (con lo que acepta cada lista), y qué columnas de esa fila no entran.
+          filas: g.filas.map((f, i) => {
+            const malas = problemas.filter(p => p.filas.includes(i)).map(p => p.campo);
+            return { id: f.id, estado: estados[i], celdas: celdasDe(cabecera, ver.columnas, conAjustes(f, ajustes[i])), ...(malas.length ? { malas } : {}) };
+          }) };
+      });
+      const nuevas = vistos.flatMap(v => v.g.filas.filter((f, i) => v.estados[i] === "nueva"));
+      const nProblemas = vistos.reduce((n, v) => n + v.problemas.length, 0);
       return responder({ ...base0, listo: true, antes: !!d.antes, rutina: !!d.rutina, como, opciones: opcionesDeMes(filas), grupos: salida,
-        resumen: { nuevas: nuevas.length, repetidas: filas.length - nuevas.length, totales: totalesPorMoneda(nuevas.map(f => f.fila)) } });
+        resumen: { nuevas: nuevas.length, repetidas: filas.length - nuevas.length, totales: totalesPorMoneda(nuevas), ...(nProblemas ? { problemas: nProblemas } : {}) } });
     }
 
     /* ---------- Cargar ---------- */
     if(!d.activo) return responder({ ...base0, estado: "apagado" });
     const hechas = [];
     let saltadas = 0;
-    for(const g of grupos){
-      const ver = await mirar(g);
-      if(!ver.ok || !Array.isArray(ver.estados) || ver.estados.length !== g.filas.length) return responder({ ...base0, ok: false, motivo: ver.motivo || "google", solapa: g.solapa, cargas: hechas });
-      const nuevas = g.filas.filter((f, i) => estadoDe(f, i, ver) === "nueva");
+    // Primero se miran TODAS las solapas: si en alguna hay algo que la planilla no acepta (o el puente es viejo), no se escribe en ninguna.
+    const { vistos, fallo } = await mirarTodo();
+    if(fallo) return responder({ ...base0, ok: false, motivo: fallo.motivo, solapa: fallo.solapa, cargas: hechas });
+    const conProblema = vistos.find(v => v.problemas.length);
+    if(conProblema) return responder({ ...base0, ok: false, motivo: "lista", solapa: conProblema.g.solapa, problemas: paraLaApp(conProblema.problemas), cargas: hechas });
+    for(const { g, estados } of vistos){
+      const nuevas = g.filas.filter((f, i) => estados[i] === "nueva");
       saltadas += g.filas.length - nuevas.length;
       if(!nuevas.length) continue;
       const w = await alPuente({ accion: "planilla_cargar", registro: d.registro, anio: g.anio, persona: d.nombres, solapa: g.solapa, modo: d.modo, filas: nuevas });
-      if(!w.ok) return responder({ ...base0, ok: false, motivo: w.motivo, solapa: g.solapa, cargas: hechas });
+      if(!w.ok) return responder({ ...base0, ok: false, motivo: w.motivo, solapa: g.solapa, ...(w.problemas ? { problemas: paraLaApp(w.problemas) } : {}), cargas: hechas });
       // Se anota solo lo que el puente dice que escribió Y era de lo que se le pidió (nunca un ID que no mandamos).
       const pedidas = new Set(nuevas.map(f => f.id));
       const escritas = Array.isArray(w.escritas) ? [...new Set(w.escritas.filter(x => pedidas.has(x)))] : [];

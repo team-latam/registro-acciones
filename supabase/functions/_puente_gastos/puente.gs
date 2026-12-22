@@ -26,6 +26,10 @@
      tienen algo escrito, no escribe y avisa. No toca «Cuenta», «Procesado», «Cotización» ni «Subtotal ARS».
    - Cada fila lleva en una columna oculta («Toldot») el ID del gasto: así no se carga dos veces y «Deshacer» borra solo lo que cargó Toldot.
    - Un texto que empiece con «=», «+», «-» o «@» se escribe como texto (nunca como fórmula).
+   - Desde el 22/12/2026 (versión 2): si una columna tiene una lista desplegable, escribe la opción de la lista que corresponde («Sí» → «Si»,
+     la persona → su nombre en la lista, «Organización» → la opción de la organización, otra persona → «Otro»). Antes de escribir revisa TODAS las
+     filas: si alguna tiene algo que una lista estricta no acepta, no escribe nada y dice qué y en qué columna. Y si Google corta a la mitad,
+     borra lo que alcanzó a escribir: nunca quedan filas a medias.
    Para esto el programita pide, una vez, el permiso de «Hojas de cálculo de Google» (LEEME.md, «Si ya lo tenías instalado»).
 
    Propiedades del script (Configuración del proyecto › Propiedades del script). Las carga sola la función `preparar`
@@ -183,6 +187,8 @@ const SOLAPA = /^(ENE|FEB|MAR|ABR|MAY|JUN|JUL|AGO|SEP|OCT|NOV|DIC)\d\d$/;
 const ACTIVIDADES = ["Rutina", "Visita", "Curso", "Seminario"];
 const FECHA_ISO = /^(\d{4})-(\d{2})-(\d{2})$/;
 const MAX_FILAS = 200;
+const VERSION_PLANILLA = 2;   // la función de Supabase no deja cargar con un puente más viejo (el de antes del 22/12/2026 dejaba filas a medias con las listas)
+const PAGOS = ["persona", "organizacion", "otro"];
 // Las columnas que Toldot llena, con los títulos con que se las reconoce (sin mayúsculas, tildes ni signos). Las demás no se tocan.
 const CAMPOS = [["fecha", ["fecha"]], ["concepto", ["concepto"]], ["actividad", ["actividad"]], ["tipo", ["tipo"]], ["moneda", ["moneda"]], ["monto", ["monto"]],
   ["forma", ["forma de pago"]], ["quien", ["quien pago"]], ["factura", ["factura"]], ["obs", ["observaciones"]]];
@@ -219,6 +225,7 @@ function filaValida(f) {
   if (typeof f.quien !== "string" || f.quien.length > 200) return false;
   if (f.factura !== "Sí" && f.factura !== "No") return false;
   if (typeof f.obs !== "string" || f.obs.length > 1000) return false;
+  if (f.pago !== undefined && PAGOS.indexOf(f.pago) < 0) return false;
   return true;
 }
 
@@ -382,6 +389,132 @@ function estadosDeFilas(a, filas) {
   });
 }
 
+/* ---------- Las listas desplegables de la planilla ---------- */
+// Las columnas de texto que pueden tener una lista (la fecha y el monto no se cambian nunca).
+const CON_LISTA = ["concepto", "actividad", "tipo", "moneda", "forma", "quien", "factura"];
+const MONEDAS = [["usd", "us$", "u$s", "u$d", "dolar", "dolares"], ["ars", "ar$", "$", "peso", "pesos"]];
+
+// Las opciones de una regla de validación, si es una lista (escrita a mano o tomada de unas celdas). null si no es una lista.
+function listaDeRegla(g) {
+  if (!g) return null;
+  const tipo = String(g.getCriteriaType()), v = g.getCriteriaValues() || [];
+  let crudas;
+  if (tipo === "VALUE_IN_LIST") crudas = v[0] || [];
+  else if (tipo === "VALUE_IN_RANGE") crudas = v[0] && v[0].getValues ? [].concat.apply([], v[0].getValues()) : [];
+  else return null;
+  const opciones = [];
+  crudas.forEach(function (x) { const t = String(x == null ? "" : x).trim(); if (t && opciones.indexOf(t) < 0) opciones.push(t); });
+  return opciones.length ? { opciones: opciones, estricta: !g.getAllowInvalid() } : null;
+}
+
+// Las listas de cada columna que Toldot llena: las de la fila de la que se copia el formato (si hay una con datos, sus listas se copian a las
+// nuevas) y las de la primera fila nueva. { campo: [lista, …] }. Si Google no deja leerlas, como si no hubiera: escribir y, si corta, se limpia.
+function listasDe(a, desde) {
+  const hoja = a.hoja, listas = {};
+  try {
+    const filas = [];
+    if (a.ultima > a.cabeceraFila) filas.push(a.ultima);
+    if (desde <= hoja.getMaxRows() && filas.indexOf(desde) < 0) filas.push(desde);
+    const ancho = Math.max.apply(null, CON_LISTA.map(function (c) { return a.mapa[c]; }));
+    filas.forEach(function (fila) {
+      const reglas = hoja.getRange(fila, 1, 1, ancho).getDataValidations()[0] || [];
+      CON_LISTA.forEach(function (c) {
+        const l = listaDeRegla(reglas[a.mapa[c] - 1]);
+        if (l) (listas[c] = listas[c] || []).push(l);
+      });
+    });
+  } catch (err) { return {}; }
+  return listas;
+}
+
+// La opción de la lista que es ese valor: la misma, sin mayúsculas ni tildes («Sí» → «Si»), la única que empieza igual («Comida» → «Comidas»)
+// o, en «Moneda», la misma moneda dicha de otra forma («USD» → «U$S»). "" si ninguna.
+function opcionPara(valor, opciones, campo) {
+  if (opciones.indexOf(valor) >= 0) return valor;
+  const v = etiqueta(valor), vn = normalizar(valor);
+  let una = opciones.filter(function (o) { return normalizar(o) === vn || (v && etiqueta(o) === v); });
+  if (una.length) return una[0];
+  if (campo === "moneda") {
+    const grupo = MONEDAS.filter(function (g) { return g.indexOf(vn) >= 0; })[0];
+    una = grupo ? opciones.filter(function (o) { return grupo.indexOf(normalizar(o)) >= 0; }) : [];
+    if (una.length === 1) return una[0];
+  }
+  if (v.length >= 3) {
+    una = opciones.filter(function (o) { const e = etiqueta(o); return e.length >= 3 && (e.indexOf(v) === 0 || v.indexOf(e) === 0); });
+    if (una.length === 1) return una[0];
+  }
+  return "";
+}
+
+// «¿Quién pagó?»: la persona que rinde, la organización u otra persona, con las palabras de la lista de la planilla.
+// { valor, otro } («otro»: el nombre de quien pagó, cuando la lista solo tiene «Otro» y se anota en Observaciones), o null si no hay opción.
+function opcionDeQuien(f, opciones, persona) {
+  const directa = opciones.filter(function (o) { return o === f.quien || normalizar(o) === normalizar(f.quien); })[0];
+  if (directa) return { valor: directa };
+  const primera = function (t) { return etiqueta(t).split(" ")[0]; };
+  const nombres = persona.concat(f.pago === "persona" || !f.pago ? [f.quien] : []);
+  const esOtro = function (o) { return /^otr[oa]s?( |$)/.test(etiqueta(o)); };
+  const esDeLaPersona = function (o) { return nombres.some(function (n) { return etiqueta(n) === etiqueta(o) || (primera(n) && primera(n) === primera(o)); }); };
+  const esLaOrg = function (o) { return /^(la )?(organizacion|empresa|org)$/.test(etiqueta(o)); };
+  let pago = f.pago;
+  if (!pago) pago = persona.some(function (n) { return normalizar(n) === normalizar(f.quien); }) ? "persona" : /^(la )?organizacion$/.test(etiqueta(f.quien)) ? "organizacion" : "otro";
+  let una;
+  if (pago === "persona") {
+    una = opciones.filter(function (o) { return nombres.some(function (n) { return etiqueta(n) === etiqueta(o); }); });
+    if (!una.length) una = opciones.filter(esDeLaPersona);
+  } else if (pago === "organizacion") {
+    una = opciones.filter(esLaOrg);
+    // La lista dice la organización por su nombre o su sigla: es la única opción que no es la persona ni «Otro».
+    if (!una.length) una = opciones.filter(function (o) { return !esOtro(o) && !esDeLaPersona(o); });
+  } else {
+    una = opciones.filter(esOtro);
+  }
+  if (una.length !== 1) return null;
+  const generico = !f.quien || /^otr[oa]s?( |$)/.test(etiqueta(f.quien));
+  return { valor: una[0], otro: pago === "otro" && !generico ? f.quien : "" };
+}
+
+// Una fila con lo que aceptan las listas de la planilla: { fila (lista para escribir), cambios (solo lo que cambió), problemas ([{ campo, valor, opciones }]) }.
+// Una lista que no es estricta («Mostrar advertencia») no frena nada: si no hay una opción que corresponda, se escribe tal cual.
+function ajustarFila(f, listas, persona) {
+  const fila = {}, cambios = {}, problemas = [];
+  Object.keys(f).forEach(function (k) { fila[k] = f[k]; });
+  CON_LISTA.forEach(function (c) {
+    const ls = listas[c];
+    if (!ls || !ls.length || !String(f[c]).trim()) return;   // vacío se puede siempre
+    const principal = ls[0];
+    let valor = "", otro = "";
+    if (c === "quien") { const q = opcionDeQuien(f, principal.opciones, persona); if (q) { valor = q.valor; otro = q.otro; } }
+    else valor = opcionPara(f[c], principal.opciones, c);
+    // La opción tiene que estar también en las otras listas estrictas de esa columna (la de la fila de arriba y la de la nueva).
+    const entra = function (x) { return ls.every(function (l) { return !l.estricta || l.opciones.indexOf(x) >= 0; }); };
+    if (valor && entra(valor)) {
+      if (valor !== f[c]) { fila[c] = valor; cambios[c] = valor; }
+      if (otro) {
+        const nota = "Pagó: " + otro;
+        fila.obs = (f.obs ? f.obs + "\n" + nota : nota).slice(0, 1000);
+        cambios.obs = fila.obs;
+      }
+    } else if (!entra(f[c])) {
+      problemas.push({ campo: c, valor: String(f[c]).slice(0, 80), opciones: principal.opciones.slice(0, 40).map(function (o) { return o.slice(0, 60); }) });
+    }
+  });
+  return { fila: fila, cambios: cambios, problemas: problemas };
+}
+
+// Los problemas de todas las filas, juntos por columna y valor: [{ campo, valor, opciones, filas: [índices] }].
+function juntarProblemas(ajustadas) {
+  const lista = [], porClave = {};
+  ajustadas.forEach(function (x, i) {
+    x.problemas.forEach(function (p) {
+      const k = p.campo + "|" + p.valor;
+      if (!porClave[k]) { porClave[k] = { campo: p.campo, valor: p.valor, opciones: p.opciones, filas: [] }; lista.push(porClave[k]); }
+      porClave[k].filas.push(i);
+    });
+  });
+  return lista.slice(0, 20);
+}
+
 // Abre la planilla que corresponde a un pedido (la de la persona o, en «prueba», su copia). { ok: true, ss, archivo, nombre, copia } o { ok: false, motivo }
 // En «prueba» y sin crear (planilla_ver) se mira la copia si ya hay, y si no, la original (es lo que se copiaría).
 function abrirPlanilla(registro, p, crear) {
@@ -413,8 +546,11 @@ function planillaVer(p) {
     const a = mirarSolapa(ab.ss, p.solapa);
     if (!a.ok) return a;
     const hasta = Math.max.apply(null, [1].concat(Object.keys(a.mapa).map(function (k) { return a.mapa[k]; })));
-    return { ok: true, nombre: ab.nombre, copia: ab.copia, cabecera: a.etiquetas.slice(0, hasta).map(function (e) { return String(e == null ? "" : e).trim(); }),
-      columnas: a.mapa, ultima: a.ultima, desde: filaDeInicio(a), estados: estadosDeFilas(a, p.filas) };
+    const desde = filaDeInicio(a), listas = listasDe(a, desde);
+    const ajustadas = p.filas.map(function (f) { return ajustarFila(f, listas, p.persona); });
+    return { ok: true, version: VERSION_PLANILLA, nombre: ab.nombre, copia: ab.copia, cabecera: a.etiquetas.slice(0, hasta).map(function (e) { return String(e == null ? "" : e).trim(); }),
+      columnas: a.mapa, ultima: a.ultima, desde: desde, estados: estadosDeFilas(a, p.filas),
+      ajustes: ajustadas.map(function (x) { return Object.keys(x.cambios).length ? x.cambios : null; }), problemas: juntarProblemas(ajustadas) };
   } catch (err) {
     return { ok: false, motivo: motivoDeError(err) };
   }
@@ -451,31 +587,46 @@ function planillaCargar(p) {
         for (let k = 0; k < celdas.length; k++) if (!vacio(celdas[k][0])) return { ok: false, motivo: "filas-ocupadas" };
       }
     }
+    // Lo que aceptan las listas desplegables, para TODAS las filas, antes de tocar nada: si una no entra, no se escribe ninguna.
+    const listas = listasDe(a, desde);
+    const ajustadas = nuevas.map(function (f) { return ajustarFila(f, listas, p.persona); });
+    const problemas = juntarProblemas(ajustadas);
+    if (problemas.length) return { ok: false, motivo: "lista", problemas: problemas };
+    const filas = ajustadas.map(function (x) { return x.fila; });
 
-    let colToldot = a.colToldot;
-    if (!colToldot) {
-      colToldot = hoja.getLastColumn() + 1;
-      if (hoja.getMaxColumns() < colToldot) hoja.insertColumnsAfter(hoja.getMaxColumns(), colToldot - hoja.getMaxColumns());
-      hoja.getRange(a.cabeceraFila, colToldot).setValue(ETIQUETA_TOLDOT);
-      hoja.hideColumns(colToldot);
+    let colToldot = a.colToldot, escribiendo = false;
+    try {
+      if (!colToldot) {
+        colToldot = hoja.getLastColumn() + 1;
+        if (hoja.getMaxColumns() < colToldot) hoja.insertColumnsAfter(hoja.getMaxColumns(), colToldot - hoja.getMaxColumns());
+        hoja.getRange(a.cabeceraFila, colToldot).setValue(ETIQUETA_TOLDOT);
+        hoja.hideColumns(colToldot);
+      }
+      if (hoja.getMaxRows() < hasta) hoja.insertRowsAfter(hoja.getMaxRows(), hasta - hoja.getMaxRows());
+      // Que se vean como las de arriba (formato y validaciones de la última fila con datos).
+      if (a.ultima > a.cabeceraFila) {
+        const ancho = Math.max(hoja.getLastColumn(), colToldot);
+        hoja.getRange(a.ultima, 1, 1, ancho).copyTo(hoja.getRange(desde, 1, n, ancho), SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
+      }
+      const valor = {
+        fecha: function (f) { return Utilities.parseDate(f.fecha, a.zona, "yyyy-MM-dd"); }, monto: function (f) { return f.monto; },
+      };
+      escribiendo = true;
+      CAMPOS.forEach(function (c) {
+        hoja.getRange(desde, a.mapa[c[0]], n, 1).setValues(filas.map(function (f) { return [valor[c[0]] ? valor[c[0]](f) : comoTexto(f[c[0]])]; }));
+      });
+      hoja.getRange(desde, colToldot, n, 1).setValues(filas.map(function (f) { return [f.id]; }));
+      SpreadsheetApp.flush();
+    } catch (err) {
+      // Google cortó a la mitad (una regla que no se pudo prever, un corte): se borra lo que se alcanzó a escribir en esas filas, que estaban vacías.
+      if (escribiendo) {
+        try {
+          CAMPOS.map(function (c) { return a.mapa[c[0]]; }).concat([colToldot]).forEach(function (col) { hoja.getRange(desde, col, n, 1).clearContent(); });
+          SpreadsheetApp.flush();
+        } catch (err2) { Logger.log("No se pudo limpiar: " + err2); }
+      }
+      return { ok: false, motivo: /validation|validaci|valida[çc]/i.test(String(err && err.message ? err.message : err)) ? "lista" : motivoDeError(err) };
     }
-    if (hoja.getMaxRows() < hasta) hoja.insertRowsAfter(hoja.getMaxRows(), hasta - hoja.getMaxRows());
-    // Que se vean como las de arriba (formato y validaciones de la última fila con datos).
-    if (a.ultima > a.cabeceraFila) {
-      const ancho = Math.max(hoja.getLastColumn(), colToldot);
-      hoja.getRange(a.ultima, 1, 1, ancho).copyTo(hoja.getRange(desde, 1, n, ancho), SpreadsheetApp.CopyPasteType.PASTE_FORMAT, false);
-    }
-    const valor = {
-      fecha: function (f) { return Utilities.parseDate(f.fecha, a.zona, "yyyy-MM-dd"); },
-      concepto: function (f) { return comoTexto(f.concepto); }, actividad: function (f) { return f.actividad; }, tipo: function (f) { return comoTexto(f.tipo); },
-      moneda: function (f) { return comoTexto(f.moneda); }, monto: function (f) { return f.monto; }, forma: function (f) { return comoTexto(f.forma); },
-      quien: function (f) { return comoTexto(f.quien); }, factura: function (f) { return f.factura; }, obs: function (f) { return comoTexto(f.obs); },
-    };
-    CAMPOS.forEach(function (c) {
-      hoja.getRange(desde, a.mapa[c[0]], n, 1).setValues(nuevas.map(function (f) { return [valor[c[0]](f)]; }));
-    });
-    hoja.getRange(desde, colToldot, n, 1).setValues(nuevas.map(function (f) { return [f.id]; }));
-    SpreadsheetApp.flush();
     return { ok: true, planilla: ab.archivo.getId(), nombre: ab.nombre, copia: ab.copia, solapa: p.solapa, desde: desde, hasta: hasta, n: n, saltadas: saltadas,
       escritas: nuevas.map(function (f) { return f.id; }) };
   } catch (err) {

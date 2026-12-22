@@ -7,7 +7,9 @@
    puente (supabase/functions/_puente_gastos/puente.gs), que vuelve a comprobar todo lo que importa.
 
    Las filas las arma la app (con el mismo armado que la planilla del PDF de entrega) y llegan acá en castellano, listas para escribir:
-     { id, fecha, concepto, actividad, tipo, moneda, monto, forma, quien, factura, obs }
+     { id, fecha, concepto, actividad, tipo, moneda, monto, forma, quien, factura, obs, pago? }
+   `pago` (desde el 22/12/2026) dice quién pagó sin palabras: «persona», «organizacion» u «otro». Con él, el puente elige la opción de la lista
+   desplegable de «¿Quién pagó?» que corresponde (la planilla del usuario solo acepta el nombre de la persona, la organización u «Otro»).
    No se escribe «Cuenta», «Procesado», «Cotización» ni «Subtotal ARS»: las completa la persona o la planilla (decidido el 3/12/2026).
 
    Es JavaScript sin nada de Node ni de Deno: se prueba en supabase/functions/_pruebas/gastos_planilla.mjs.
@@ -16,6 +18,9 @@
 export const MESES_CORTOS = ["ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC"];
 export const ACTIVIDADES = ["Rutina", "Visita", "Curso", "Seminario"];
 export const MAX_FILAS = 200;
+export const PAGOS = ["persona", "organizacion", "otro"];
+// Las columnas que Toldot llena (las que pueden tener un problema con una lista de la planilla).
+export const CAMPOS = ["fecha", "concepto", "actividad", "tipo", "moneda", "monto", "forma", "quien", "factura", "obs"];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const FECHA = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -50,9 +55,32 @@ export function filaValida(f){
   if(typeof f.quien !== "string" || f.quien.length > 200) return null;
   if(f.factura !== "Sí" && f.factura !== "No") return null;
   if(typeof f.obs !== "string" || f.obs.length > 1000) return null;
+  if(f.pago !== undefined && !PAGOS.includes(f.pago)) return null;
   return { id: f.id, fecha: f.fecha, concepto: limpiar(f.concepto, 200), actividad: f.actividad, tipo: limpiar(f.tipo, 80), moneda: limpiar(f.moneda, 8),
     monto: Math.round(f.monto * 100) / 100, forma: limpiar(f.forma, 40), quien: limpiar(f.quien, 200), factura: f.factura,
-    obs: String(f.obs).replace(/[\u0000-\u0009\u000b\u000c\u000e-\u001f\u007f]/g, " ").replace(/\r\n?/g, "\n").trim().slice(0, 1000) };
+    obs: limpiarObs(f.obs), ...(f.pago ? { pago: f.pago } : {}) };
+}
+const limpiarObs = t => String(t).replace(/[\u0000-\u0009\u000b\u000c\u000e-\u001f\u007f]/g, " ").replace(/\r\n?/g, "\n").trim().slice(0, 1000);
+
+/* ---------- Lo que aceptan las listas desplegables de la planilla ---------- */
+// El puente (versión 2) dice, para cada fila, qué escribiría distinto de lo que mandó la app («Sí» → «Si», «Ana Pérez» → «Ana»…): la vista
+// previa muestra eso, que es lo que va a quedar en la planilla. Solo se toman textos y solo de las columnas de texto, recortados como una fila.
+const TOPES = { concepto: 200, actividad: 200, tipo: 80, moneda: 8, forma: 40, quien: 200, factura: 40 };
+export function conAjustes(f, a){
+  if(!a || typeof a !== "object" || Array.isArray(a)) return f;
+  const x = { ...f };
+  for(const [campo, tope] of Object.entries(TOPES)) if(typeof a[campo] === "string" && a[campo].trim()) x[campo] = limpiar(a[campo], tope);
+  if(typeof a.obs === "string") x.obs = limpiarObs(a.obs);
+  return x;
+}
+// Lo que una lista estricta no acepta, como lo dice el puente: [{ campo, valor, opciones, filas }], recortado y solo con filas de las que se mandaron (0..n-1).
+export function limpiarProblemas(lista, n){
+  if(!Array.isArray(lista)) return [];
+  return lista.filter(p => p && CAMPOS.includes(p.campo) && typeof p.valor === "string").slice(0, 20).map(p => ({
+    campo: p.campo, valor: limpiar(p.valor, 80),
+    opciones: (Array.isArray(p.opciones) ? p.opciones : []).filter(o => typeof o === "string").slice(0, 40).map(o => limpiar(o, 60)),
+    filas: (Array.isArray(p.filas) ? p.filas : []).filter(i => Number.isInteger(i) && i >= 0 && (n === undefined || i < n)),
+  }));
 }
 // { ok: true, filas } o { ok: false }: una lista de 1 a 200 filas, todas bien formadas y sin un mismo gasto repetido.
 export function validarFilas(filas){
@@ -107,10 +135,10 @@ export function totalesPorMoneda(filas){
 
 /* ---------- El puente ---------- */
 // Lo que el puente contesta cuando algo sale mal (una palabra) → lo que le decimos a la app. Una palabra que no conocemos es «google».
-const MOTIVOS = new Set(["clave", "carpeta", "pedido", "ocupado", "limite", "permiso", "google", "sin-carpeta", "sin-planilla", "varias", "solapa", "cabecera", "filas-ocupadas"]);
+const MOTIVOS = new Set(["clave", "carpeta", "pedido", "ocupado", "limite", "permiso", "google", "sin-carpeta", "sin-planilla", "varias", "solapa", "cabecera", "filas-ocupadas", "lista"]);
 export const motivoDelPuente = m => MOTIVOS.has(m) ? (m === "clave" ? "permiso" : m) : "google";
 
-// Le pide algo al puente (Apps Script) y devuelve lo que contesta: { ok: true, … } o { ok: false, motivo, solapas?, faltan? }.
+// Le pide algo al puente (Apps Script) y devuelve lo que contesta: { ok: true, … } o { ok: false, motivo, solapas?, faltan?, problemas? }.
 // Apps Script contesta con una redirección, que se sigue sola; «text/plain» porque es lo que acepta sin pedir permiso de origen.
 // Un corte de red o que Apps Script tarde de más: «google» (nunca el texto, que puede traer nombres).
 export async function pedirAlPuente(traer, puente, cuerpo, { espera = 100_000 } = {}){
@@ -123,6 +151,7 @@ export async function pedirAlPuente(traer, puente, cuerpo, { espera = 100_000 } 
       const sal = { ok: false, motivo: motivoDelPuente(c.motivo) };
       if(Array.isArray(c.solapas)) sal.solapas = c.solapas.filter(x => typeof x === "string").slice(0, 24);
       if(Array.isArray(c.faltan)) sal.faltan = c.faltan.filter(x => typeof x === "string").slice(0, 12);
+      if(sal.motivo === "lista") sal.problemas = limpiarProblemas(c.problemas);
       return sal;
     }
     return c;

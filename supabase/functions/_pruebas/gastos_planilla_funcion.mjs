@@ -29,8 +29,9 @@ const destino = (extra = {}, gastos = [1, 2, 3, 4]) => ({ activo: true, modo: "p
 // El puente de mentira: contesta como el de verdad, con lo mínimo (los ID que ya tiene escritos y los «parecidos»).
 function puenteDeMentira(o = {}){
   return (b, n) => {
-    if(b.accion === "planilla_ver") return { ok: true, nombre: "Rendición de gastos", copia: o.copia || "se-crea", cabecera: CAB, columnas: COL, ultima: 4, desde: 6,
-      estados: b.filas.map(f => (o.ya || []).includes(f.id) ? "toldot" : (o.parecidas || []).includes(f.id) ? "parecida" : "nueva") };
+    if(b.accion === "planilla_ver") return { ok: true, ...("version" in o ? (o.version === undefined ? {} : { version: o.version }) : { version: 2 }), nombre: "Rendición de gastos", copia: o.copia || "se-crea", cabecera: CAB, columnas: COL, ultima: 4, desde: 6,
+      estados: b.filas.map(f => (o.ya || []).includes(f.id) ? "toldot" : (o.parecidas || []).includes(f.id) ? "parecida" : "nueva"),
+      ...(o.ajustes ? { ajustes: o.ajustes(b.filas) } : {}), ...(o.problemas ? { problemas: o.problemas(b.filas) } : {}) };
     if(b.accion === "planilla_cargar"){
       const nuevas = b.filas.filter(f => !(o.ya || []).includes(f.id));
       return { ok: true, planilla: COPIA, nombre: "Rendición de gastos (prueba)", copia: "creada", solapa: b.solapa, desde: 6, hasta: 5 + nuevas.length, n: nuevas.length, saltadas: 0,
@@ -287,6 +288,56 @@ eq("la base se cae: 502 «base» y sin el texto del error (puede traer nombres)"
   eq("cargar: una rendición que no existe: 404, sin escribir", await (async () => { const m3 = mundo({ destino: null }); return [(await cargar(m3)).estado, m3.reg.puente.length]; })(), [404, 0]);
   eq("cargar: filas que no son de la rendición: 400, sin escribir", await (async () => { const m3 = mundo({ destino: destino({}, [1]) }); return [(await cargar(m3)).estado, m3.reg.puente.length]; })(), [400, 0]);
   eq("cargar: una rendición sin aprobar: «listo: false», sin escribir", await (async () => { const m3 = mundo({ destino: { activo: true, modo: "prueba", registro: REGISTRO, listo: false, motivo: "sin-aprobar" } }); const r = await cargar(m3); return [r.cuerpo.listo, r.cuerpo.motivo, m3.reg.puente.length]; })(), [false, "sin-aprobar", 0]);
+}
+
+/* ---------- Las listas desplegables de la planilla (22/12/2026) ---------- */
+{
+  // El puente dice qué escribiría distinto para que entre en cada lista: la vista muestra eso (lo que va a quedar), no lo que mandó la app.
+  const ajustes = filas => filas.map(f => f.id === G(1) ? { quien: "Persona", factura: "Si" } : f.id === G(2) ? { quien: "Otro", obs: "Pagó: Carlos", raro: "x", tipo: 5 } : null);
+  const m = mundo({ mentira: { ajustes } });
+  const r = await vista(m, {}, [fila(1), fila(2, { quien: "Carlos", pago: "otro" }), fila(3)]);
+  const c = r.cuerpo.grupos[0].filas.map(f => [f.celdas[COL.quien - 1], f.celdas[COL.factura - 1], f.celdas[COL.obs - 1], f.celdas[COL.tipo - 1]]);
+  eq("vista: cada fila como va a quedar en la planilla («Si», el nombre de la lista, «Otro» con la nota); lo que no es texto o no es una columna conocida se ignora",
+    c, [["Persona", "Si", "", "Comida"], ["Otro", "Sí", "Pagó: Carlos", "Comida"], ["Persona A", "Sí", "", "Comida"]]);
+  eq("vista: dice en qué columna está cada dato (para marcar la celda con un problema) y que no hay problemas", [r.cuerpo.grupos[0].columnas, r.cuerpo.grupos[0].problemas, "problemas" in r.cuerpo.resumen], [COL, [], false]);
+  eq("vista: el dato de quién pagó (persona, organización u otro) llega al puente", m.reg.puente[0].cuerpo.filas.map(f => f.pago ?? null), [null, "otro", null]);
+  eq("una fila con un dato de quién pagó que no es de los tres: 400", resumen(await vista(mundo(), {}, [fila(1, { pago: "jefe" })]))[0], 400);
+}
+{
+  // Algo que la planilla no acepta: se muestra con qué acepta, se marca la celda y no se deja cargar.
+  const problemas = () => [{ campo: "moneda", valor: "MX", opciones: ["ARS", "USD"], filas: [1, 2] }, { campo: "tipo", valor: "Congreso", opciones: ["Comida"], filas: [0] }];
+  const r = await vista(mundo({ mentira: { problemas, parecidas: [G(1)] } }), {}, [fila(1), fila(2, { moneda: "MX" }), fila(3, { moneda: "MX" })]);
+  eq("vista: los problemas de las filas nuevas, con cuántas filas tiene cada uno (el de una fila que ya está no cuenta: no se escribe)",
+    [r.cuerpo.grupos[0].problemas, r.cuerpo.resumen.problemas], [[{ campo: "moneda", valor: "MX", opciones: ["ARS", "USD"], n: 2 }], 1]);
+  eq("vista: cada fila dice qué columnas no entran", r.cuerpo.grupos[0].filas.map(f => f.malas || []), [[], ["moneda"], ["moneda"]]);
+  const raros = () => [{ campo: "clave", valor: "x", opciones: [], filas: [0] }, { campo: "quien", valor: "y".repeat(300), opciones: ["a".repeat(100), 5], filas: [0, 7, -1, "1"] }, { campo: "obs", valor: 3, filas: [0] }];
+  const r2 = await vista(mundo({ mentira: { problemas: raros } }), {}, [fila(1)]);
+  eq("vista: lo que diga el puente se recorta: solo columnas conocidas, textos cortos y filas de las que se mandaron", r2.cuerpo.grupos[0].problemas,
+    [{ campo: "quien", valor: "y".repeat(80), opciones: ["a".repeat(60)], n: 1 }]);
+}
+{
+  // Cargar con un problema: no se escribe nada, en ninguna solapa (aunque la primera estuviera bien).
+  const filas = [fila(1, { fecha: "2026-11-29" }), fila(2, { fecha: "2026-12-01", moneda: "MX" })];
+  const problemas = fs => fs.some(f => f.moneda === "MX") ? [{ campo: "moneda", valor: "MX", opciones: ["ARS", "USD"], filas: [fs.findIndex(f => f.moneda === "MX")] }] : [];
+  const m = mundo({ mentira: { problemas } });
+  const r = await cargar(m, { como: "cada" }, filas);
+  eq("cargar con algo que la planilla no acepta: «lista» con el problema, y no se escribe en ninguna solapa (tampoco en la que estaba bien)",
+    [r.estado, r.cuerpo.ok, r.cuerpo.motivo, r.cuerpo.solapa, r.cuerpo.problemas, acciones(m), m.reg.anotadas.length],
+    [200, false, "lista", "DIC26", [{ campo: "moneda", valor: "MX", opciones: ["ARS", "USD"], n: 1 }], ["planilla_ver", "planilla_ver"], 0]);
+  const m2 = mundo({ puente: (b, n) => b.accion === "planilla_cargar" ? { ok: false, motivo: "lista", problemas: [{ campo: "quien", valor: "Organización", opciones: ["Ana", "Otro"], filas: [0] }] } : puenteDeMentira()(b, n) });
+  const r2 = await cargar(m2);
+  eq("cargar: si el puente encuentra el problema al escribir (no se vio antes), se pasa igual, sin anotar nada", [r2.cuerpo.ok, r2.cuerpo.motivo, r2.cuerpo.problemas, m2.reg.anotadas.length],
+    [false, "lista", [{ campo: "quien", valor: "Organización", opciones: ["Ana", "Otro"], n: 1 }], 0]);
+  const m3 = mundo({ puente: (b, n) => b.accion === "planilla_cargar" ? { ok: false, motivo: "lista" } : puenteDeMentira()(b, n) });
+  eq("cargar: «lista» sin detalle (Google cortó por una regla que no se pudo prever): se dice «lista», sin problemas", [(await cargar(m3)).cuerpo.motivo, m3.reg.anotadas.length], ["lista", 0]);
+}
+{
+  // Un puente de antes del 22/12/2026 (sin versión): dejaba filas a medias con las listas. No se muestra ni se carga nada hasta pegar el nuevo.
+  const m = mundo({ mentira: { version: undefined } });
+  const v = await vista(m), c = await cargar(m);
+  eq("un puente viejo: la vista dice «puente-viejo» (con la solapa) y cargar no escribe ni anota nada",
+    [v.cuerpo.listo, v.cuerpo.motivo, v.cuerpo.solapa, c.cuerpo.ok, c.cuerpo.motivo, acciones(m).includes("planilla_cargar"), m.reg.anotadas.length], [false, "puente-viejo", "DIC26", false, "puente-viejo", false, 0]);
+  eq("una versión más nueva también sirve", (await vista(mundo({ mentira: { version: 3 } }))).cuerpo.listo, true);
 }
 
 /* ---------- Deshacer ---------- */

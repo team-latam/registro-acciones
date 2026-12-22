@@ -4,7 +4,7 @@
    se le habla al puente. Con gastos y personas inventados.
    ====================================================================== */
 import { MESES_CORTOS, ACTIVIDADES, MAX_FILAS, esUuid, fechaValida, solapaDe, anioDeSolapa, fechaParaVer, filaValida, validarFilas, repartir, cruzaDeMes, opcionesDeMes,
-  celdasDe, totalesPorMoneda, motivoDelPuente, pedirAlPuente } from "../_compartido/gastos_planilla.mjs";
+  celdasDe, totalesPorMoneda, motivoDelPuente, pedirAlPuente, conAjustes, limpiarProblemas } from "../_compartido/gastos_planilla.mjs";
 
 let pass = 0, fail = 0;
 const eq = (n, g, w) => { const a = JSON.stringify(g), x = JSON.stringify(w);
@@ -39,6 +39,17 @@ eq("el monto puede ser cero o negativo (un reintegro)", [filaValida(fila(1, { mo
 eq("los renglones de las observaciones se mantienen; los caracteres de control raros se van; los espacios de los bordes también", filaValida(fila(1, { concepto: "  Taxi\u0007  ", obs: "Tarjeta terminada en 4821\r\nGasto en AR $ 150.000.-\n" })).obs + "|" + filaValida(fila(1, { concepto: "  Taxi\u0007  " })).concepto, "Tarjeta terminada en 4821\nGasto en AR $ 150.000.-|Taxi");
 eq("las cuatro actividades pasan", ACTIVIDADES.map(a => !!filaValida(fila(1, { actividad: a }))), [true, true, true, true]);
 eq("Sí y No pasan, sin otras formas", ["Sí", "No"].map(f => !!filaValida(fila(1, { factura: f }))), [true, true]);
+
+eq("quién pagó (persona, organización u otro): si viene, pasa; si no es de los tres, la fila no pasa", [filaValida(fila(1, { pago: "organizacion" })).pago, "pago" in filaValida(fila(1)), filaValida(fila(1, { pago: "jefe" })), filaValida(fila(1, { pago: "" }))],
+  ["organizacion", false, null, null]);
+
+/* ---------- Lo que aceptan las listas de la planilla ---------- */
+eq("conAjustes: cambia solo los textos de columnas conocidas, recortados; lo demás queda", conAjustes(fila(1), { quien: "Ana", factura: "Si", obs: "Pagó: X\r\nY", monto: 999, id: "otro", tipo: 5, concepto: "  ", moneda: "U$S-MUY-LARGA" }),
+  { ...fila(1), quien: "Ana", factura: "Si", obs: "Pagó: X\nY", moneda: "U$S-MUY-" });
+eq("conAjustes: sin ajustes (null, una lista, algo raro), la fila tal cual", [conAjustes(fila(1), null), conAjustes(fila(1), ["x"]), conAjustes(fila(1), "x")], [fila(1), fila(1), fila(1)]);
+eq("limpiarProblemas: solo columnas conocidas, textos recortados y filas de las que se mandaron", limpiarProblemas([{ campo: "moneda", valor: "MX", opciones: ["ARS", "USD", 3], filas: [0, 4, 1.5] }, { campo: "x", valor: "y" }, null], 3),
+  [{ campo: "moneda", valor: "MX", opciones: ["ARS", "USD"], filas: [0] }]);
+eq("limpiarProblemas: algo que no es una lista, nada", limpiarProblemas("x"), []);
 
 /* ---------- Una lista de filas ---------- */
 eq("validarFilas: de 1 a 200, todas bien y sin repetir un gasto", [validarFilas([fila(1)]).ok, validarFilas([fila(1), fila(2)]).filas.map(f => f.id), validarFilas(Array.from({ length: MAX_FILAS }, (_, i) => fila(i + 1))).ok], [true, [G(1), G(2)], true]);
@@ -87,9 +98,11 @@ const json = (v, estado = 200) => new Response(JSON.stringify(v), { status: esta
   const dice = async (v, estado) => pedirAlPuente(async () => (v instanceof Error ? (() => { throw v; })() : json(v, estado)), PUENTE, {});
   eq("si el puente dice que no, se pasa la palabra (y las solapas o columnas que faltan, recortadas)", await dice({ ok: false, motivo: "solapa", solapas: ["ENE26", 5, "DIC26"] }), { ok: false, motivo: "solapa", solapas: ["ENE26", "DIC26"] });
   eq("«cabecera» trae qué columnas faltan", await dice({ ok: false, motivo: "cabecera", faltan: ["obs", 3] }), { ok: false, motivo: "cabecera", faltan: ["obs"] });
+  eq("«lista» (algo que una lista de la planilla no acepta) trae los problemas, recortados", await dice({ ok: false, motivo: "lista", problemas: [{ campo: "quien", valor: "Organización", opciones: ["Ana", "Otro"], filas: [0] }, { campo: "nada", valor: "x" }] }),
+    { ok: false, motivo: "lista", problemas: [{ campo: "quien", valor: "Organización", opciones: ["Ana", "Otro"], filas: [0] }] });
   eq("«clave» se dice «permiso» (para la app es un tema de permisos, no de la clave)", await dice({ ok: false, motivo: "clave" }), { ok: false, motivo: "permiso" });
-  eq("cada palabra conocida pasa; una desconocida (o con texto de Google) es «google»", ["carpeta", "pedido", "ocupado", "limite", "permiso", "google", "sin-carpeta", "sin-planilla", "varias", "solapa", "cabecera", "filas-ocupadas", "otra cosa", "Error: ana@example.org", undefined, 5].map(motivoDelPuente),
-    ["carpeta", "pedido", "ocupado", "limite", "permiso", "google", "sin-carpeta", "sin-planilla", "varias", "solapa", "cabecera", "filas-ocupadas", "google", "google", "google", "google"]);
+  eq("cada palabra conocida pasa; una desconocida (o con texto de Google) es «google»", ["carpeta", "pedido", "ocupado", "limite", "permiso", "google", "sin-carpeta", "sin-planilla", "varias", "solapa", "cabecera", "filas-ocupadas", "lista", "otra cosa", "Error: ana@example.org", undefined, 5].map(motivoDelPuente),
+    ["carpeta", "pedido", "ocupado", "limite", "permiso", "google", "sin-carpeta", "sin-planilla", "varias", "solapa", "cabecera", "filas-ocupadas", "lista", "google", "google", "google", "google"]);
   eq("una respuesta que no es JSON, o que no es un objeto, o con error de Google: «google»", [await pedirAlPuente(async () => new Response("<html>Iniciá sesión</html>", { status: 200 }), PUENTE, {}), await dice("texto"), await dice(null), await dice({ ok: true }, 500), await dice({ ok: "sí" })],
     [{ ok: false, motivo: "google" }, { ok: false, motivo: "google" }, { ok: false, motivo: "google" }, { ok: false, motivo: "google" }, { ok: false, motivo: "google" }]);
   eq("un corte de red: «google», y el texto del error (puede traer nombres) no sale", await dice(new Error("se cortó con ana@example.org")), { ok: false, motivo: "google" });

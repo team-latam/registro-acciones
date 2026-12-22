@@ -29,10 +29,27 @@ function armar({ solapas, cabeceraEn = 1, sinPlanilla = false } = {}){
 
   /* Una hoja: una cuadrícula de valores (filas × columnas), con lo que hace falta de SpreadsheetApp */
   const hoja = (nombre, filas, maxFilas, maxCols) => {
-    const h = { nombre, filas: filas.map(f => f.slice()), maxFilas: maxFilas || filas.length + 5, maxCols: maxCols || 14, ocultas: new Set() };
+    const h = { nombre, filas: filas.map(f => f.slice()), maxFilas: maxFilas || filas.length + 5, maxCols: maxCols || 14, ocultas: new Set(), reglas: new Map() };
     const celda = (r, c) => (h.filas[r - 1] && h.filas[r - 1][c - 1] !== undefined ? h.filas[r - 1][c - 1] : "");
     const poner = (r, c, v) => { while(h.filas.length < r) h.filas.push([]); while(h.filas[r - 1].length < c) h.filas[r - 1].push(""); h.filas[r - 1][c - 1] = v; };
     const noVacia = v => !(v === "" || v === null || v === undefined);
+    // Una lista desplegable como las de Sheets: `estricta` es «Rechazar la entrada» (lo que tiene la planilla del usuario). Apps Script corta con este
+    // error si se escribe algo que no está en una lista estricta (y no escribe nada de esa llamada).
+    const regla = (r, c) => h.reglas.get(r + "," + c) || null;
+    const A1 = (r, c) => String.fromCharCode(64 + c) + r;
+    const revisar = (r, c, v) => {
+      const g = regla(r, c);
+      if(m.fallas.escribirCol === c) throw new Error("Service error: Spreadsheets");
+      if(!g || !g.estricta || !noVacia(v)) return;
+      const ops = g.rango ? g.rango.flat() : g.lista || [];
+      if(g.otra || !ops.map(String).includes(String(v))) throw new Error(`The data you entered in cell ${A1(r, c)} violates the data validation rules set on this cell. Please enter one of the following values: ${ops.join(", ")}.`);
+    };
+    const reglaObj = g => !g ? null : {
+      getCriteriaType: () => g.otra ? "TEXT_CONTAINS" : g.rango ? "VALUE_IN_RANGE" : "VALUE_IN_LIST",
+      getCriteriaValues: () => g.otra ? ["x"] : g.rango ? [{ getValues: () => g.rango.map(f => f.slice()) }, true] : [g.lista.slice(), true],
+      getAllowInvalid: () => !g.estricta,
+    };
+    h.ponerLista = (col, desde, hasta, g) => { for(let r = desde; r <= hasta; r++) h.reglas.set(r + "," + col, g); };
     h.obj = {
       getName: () => nombre,
       getLastRow: () => { let u = 0; h.filas.forEach((f, i) => { if(f.some(noVacia)) u = i + 1; }); return u; },
@@ -47,9 +64,17 @@ function armar({ solapas, cabeceraEn = 1, sinPlanilla = false } = {}){
         if(r < 1 || c < 1 || r + nr - 1 > h.maxFilas || c + nc - 1 > h.maxCols) throw new Error("The coordinates or dimensions of the range are invalid.");
         return {
           getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => celda(r + i, c + j))),
-          setValues: v => { if(v.length !== nr || v.some(f => f.length !== nc)) throw new Error("The number of rows in the data does not match the number of rows in the range."); v.forEach((f, i) => f.forEach((x, j) => poner(r + i, c + j, x))); },
-          setValue: v => { poner(r, c, v); },
-          copyTo: (destino, tipo, transpuesto) => { m.copiasDeFormato.push([nombre, r, c, nr, nc, tipo, transpuesto]); },
+          setValues: v => { if(v.length !== nr || v.some(f => f.length !== nc)) throw new Error("The number of rows in the data does not match the number of rows in the range.");
+            v.forEach((f, i) => f.forEach((x, j) => revisar(r + i, c + j, x))); m.escrituras = (m.escrituras || 0) + 1; v.forEach((f, i) => f.forEach((x, j) => poner(r + i, c + j, x))); },
+          setValue: v => { revisar(r, c, v); poner(r, c, v); },
+          clearContent: () => { for(let i = 0; i < nr; i++) for(let j = 0; j < nc; j++) if(h.filas[r + i - 1] && h.filas[r + i - 1].length >= c + j) h.filas[r + i - 1][c + j - 1] = ""; },
+          getDataValidation: () => reglaObj(regla(r, c)),
+          getDataValidations: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => reglaObj(regla(r + i, c + j)))),
+          // Pegar solo el formato (como en Sheets) también pega las listas desplegables de la fila de origen.
+          copyTo: (destino, tipo, transpuesto) => { m.copiasDeFormato.push([nombre, r, c, nr, nc, tipo, transpuesto]);
+            if(destino && destino._pos) for(let i = 0; i < destino._pos.nr; i++) for(let j = 0; j < destino._pos.nc; j++) {
+              const g = regla(r, c + j); const k = (destino._pos.r + i) + "," + (destino._pos.c + j); if(g) h.reglas.set(k, g); else h.reglas.delete(k); } },
+          _pos: { r, c, nr, nc },
         };
       },
     };
@@ -65,7 +90,7 @@ function armar({ solapas, cabeceraEn = 1, sinPlanilla = false } = {}){
       getParents: () => iterador(a.padre ? [a.padre.obj] : []),
       makeCopy: (n, carpeta) => {
         const dest = carpeta._interna; const c = archivo(n, a.tipo, dest); dest.archivos.push(c);
-        if(a.hojas) planilla(c, a.hojas.map(h => hoja(h.nombre, h.filas, h.maxFilas, h.maxCols)));
+        if(a.hojas) planilla(c, a.hojas.map(h => { const n2 = hoja(h.nombre, h.filas, h.maxFilas, h.maxCols); h.reglas.forEach((g, k) => n2.reglas.set(k, g)); return n2; }));
         return c.obj;
       } };
     m.todos.push(a);
@@ -121,6 +146,7 @@ function armar({ solapas, cabeceraEn = 1, sinPlanilla = false } = {}){
     },
     SpreadsheetApp: {
       CopyPasteType: { PASTE_FORMAT: "PASTE_FORMAT" },
+      DataValidationCriteria: { VALUE_IN_LIST: "VALUE_IN_LIST", VALUE_IN_RANGE: "VALUE_IN_RANGE", TEXT_CONTAINS: "TEXT_CONTAINS" },
       openById: i => { m.aperturas.push(i); if(m.fallas.abrir) throw new Error(m.fallas.abrir); const a = m.todos.find(x => x.id === i); if(!a || !a.libro) throw new Error("No se encontró el documento con ID: " + i); return a.libro; },
       flush: () => {},
     },
@@ -432,6 +458,121 @@ const buscar = (m, extra = {}) => m.post({ clave: CLAVE, registro: REGISTRO, acc
   // Cargar a un pedido que no es un JSON, a una acción que no existe: no se mueve nada.
   const m = armar();
   eq("una acción de planilla que no existe: «pedido»", m.post({ clave: CLAVE, accion: "planilla_borrar_todo" }).motivo, "pedido");
+}
+
+/* ---------- Las listas desplegables de la planilla (lo que pasó el 22/12/2026) ---------- */
+// La planilla del usuario tiene listas estrictas («Rechazar la entrada») en varias columnas. Toldot mandaba «Ana Pérez» y «Sí» donde la lista dice
+// «Ana» y «Si»: Google cortaba a la mitad y quedaban filas con media fila escrita (y la próxima vista las daba por «Ya está»). Acá, con una sigla inventada.
+const LISTAS = { actividad: ["Rutina", "Visita", "Curso", "Seminario"], tipo: ["Reunión", "Comida", "Pasaje", "Alojamiento", "Transporte", "Compra de material", "Suscripción"],
+  moneda: ["ARS", "USD"], forma: ["Efectivo", "Tarjeta", "Transferencia"], quien: ["Ana", "ORGX", "Otro"], factura: ["Si", "No"] };
+const COL = { actividad: 3, tipo: 4, moneda: 7, forma: 11, quien: 12, factura: 13, obs: 14 };
+// Las listas en las filas `desde`..`hasta` de una solapa (como las tiene la planilla: en toda la columna, también en las filas vacías).
+const conListas = (m, { solapa = "DIC26", desde = 2, hasta = 60, estricta = true, cuales = LISTAS, archivo = m.original } = {}) => {
+  const h = archivo.hojas.find(x => x.nombre === solapa);
+  h.maxFilas = Math.max(h.maxFilas, hasta);
+  for(const [campo, lista] of Object.entries(cuales)) h.ponerLista(COL[campo], desde, hasta, { lista, estricta });
+  return h;
+};
+const fila5 = (m, desde = 6) => m.valores(m.original, "DIC26").slice(desde - 1).map(f => f.slice(0, 15));
+{
+  const m = armar(); conListas(m);
+  const antes = m.foto(m.original);
+  const v = ver(m, { filas: [fila(1), fila(2, { factura: "No" })] });
+  eq("ver con listas: dice qué se escribiría distinto («Ana Pérez» → «Ana», «Sí» → «Si») y que no hay problemas", [v.ok, v.version, v.ajustes, v.problemas], [true, 2, [{ quien: "Ana", factura: "Si" }, { quien: "Ana" }], []]);
+  eq("ver con listas no escribe nada", m.foto(m.original), antes);
+  const r = cargar(m, { modo: "real", filas: [fila(1), fila(2, { factura: "No" })] });
+  eq("cargar con listas estrictas: escribe las dos filas enteras, con lo que acepta cada lista", [r.ok, r.desde, r.hasta, r.escritas], [true, 6, 7, [G(1), G(2)]]);
+  eq("y cada fila quedó completa: «Ana» y «Si»/«No», y el ID de Toldot", fila5(m).map(f => [f[1], f[11], f[12], f[14]]), [["Almuerzo 1", "Ana", "Si", G(1)], ["Almuerzo 2", "Ana", "No", G(2)]]);
+}
+{
+  // Quién pagó: la persona, la organización u otra persona, con las palabras de la lista.
+  const m = armar(); conListas(m);
+  const v = ver(m, { filas: [
+    fila(1, { quien: "Organización", pago: "organizacion" }),
+    fila(2, { quien: "Organización" }),
+    fila(3, { quien: "Carlos Gómez", pago: "otro" }),
+    fila(4, { quien: "Otra persona", pago: "otro" }),
+    fila(5, { quien: "anita", pago: "persona" }),
+    fila(6, { quien: "Ana Pérez", pago: "persona", obs: "" }),
+  ] });
+  eq("quién pagó: la organización → su sigla (la única opción que no es la persona ni «Otro»), con o sin el dato de quién pagó",
+    [v.ajustes[0].quien, v.ajustes[1].quien], ["ORGX", "ORGX"]);
+  eq("quién pagó: otra persona con nombre → «Otro», y su nombre va a Observaciones (no se pierde)", v.ajustes[2], { quien: "Otro", obs: "Gasto en AR $ 20.000.-\nPagó: Carlos Gómez", factura: "Si" });
+  eq("quién pagó: «Otra persona» sin nombre → «Otro», sin nota", v.ajustes[3], { quien: "Otro", factura: "Si" });
+  eq("quién pagó: la persona por cualquiera de sus nombres → el de la lista", [v.ajustes[4].quien, v.ajustes[5].quien], ["Ana", "Ana"]);
+  eq("y no hay problemas", v.problemas, []);
+  const r = cargar(m, { modo: "real", filas: [fila(3, { quien: "Carlos Gómez", pago: "otro" })] });
+  eq("cargar: lo que se escribe es lo mismo que mostró la vista", [r.ok, fila5(m)[0][11], fila5(m)[0][13]], [true, "Otro", "Gasto en AR $ 20.000.-\nPagó: Carlos Gómez"]);
+}
+{
+  // Algo que la lista no acepta: no se escribe NINGUNA fila (ni la columna oculta) y se dice qué, en qué columna y qué acepta.
+  const m = armar(); conListas(m);
+  const antes = m.foto(m.original);
+  const v = ver(m, { filas: [fila(1), fila(2, { moneda: "MX" }), fila(3, { moneda: "MX", tipo: "Congreso" })] });
+  eq("ver: una moneda y un tipo que la lista no tiene son problemas (juntos por columna y valor, con sus filas y las opciones)", v.problemas, [
+    { campo: "moneda", valor: "MX", opciones: ["ARS", "USD"], filas: [1, 2] },
+    { campo: "tipo", valor: "Congreso", opciones: LISTAS.tipo, filas: [2] }]);
+  const r = cargar(m, { modo: "real", filas: [fila(1), fila(2, { moneda: "MX" })] });
+  eq("cargar con un problema: «lista», con el problema, y no se escribe nada (tampoco la fila que sí entraba)", [r.ok, r.motivo, r.problemas, m.foto(m.original) === antes],
+    [false, "lista", [{ campo: "moneda", valor: "MX", opciones: ["ARS", "USD"], filas: [1] }], true]);
+  eq("una lista que no es estricta («Mostrar advertencia») no frena: lo que no está se escribe tal cual", (() => {
+    const t = armar(); conListas(t, { estricta: false });
+    const x = cargar(t, { modo: "real", filas: [fila(1, { moneda: "MX" })] });
+    return [x.ok, fila5(t)[0][6], fila5(t)[0][11]];
+  })(), [true, "MX", "Ana"]);
+  eq("sin opción para la organización (la lista solo tiene a la persona y «Otro»): problema, no se adivina", (() => {
+    const t = armar(); conListas(t, { cuales: { quien: ["Ana", "Otro"] } });
+    return ver(t, { filas: [fila(1, { quien: "Organización", pago: "organizacion" })] }).problemas;
+  })(), [{ campo: "quien", valor: "Organización", opciones: ["Ana", "Otro"], filas: [0] }]);
+  eq("con dos opciones que podrían ser la organización: problema (tampoco se adivina)", (() => {
+    const t = armar(); conListas(t, { cuales: { quien: ["Ana", "Diego", "ORGX", "Otro"] } });
+    return ver(t, { filas: [fila(1, { quien: "Organización", pago: "organizacion" })] }).problemas.map(p => p.campo);
+  })(), ["quien"]);
+}
+{
+  // Otras formas de decir lo mismo, y las listas que salen de unas celdas.
+  const m = armar(); conListas(m, { cuales: { moneda: ["Pesos", "U$S"], tipo: ["Comidas", "Pasajes"], factura: ["SI", "NO"] } });
+  const v = ver(m, { filas: [fila(1, { moneda: "USD" }), fila(2, { moneda: "ARS", tipo: "Pasaje", factura: "No" })] });
+  eq("moneda dicha de otra forma («USD» → «U$S», «ARS» → «Pesos»), la única opción que empieza igual («Comida» → «Comidas») y sin tildes ni mayúsculas («Sí» → «SI»)",
+    v.ajustes, [{ tipo: "Comidas", moneda: "U$S", factura: "SI" }, { tipo: "Pasajes", moneda: "Pesos", factura: "NO" }]);
+  const t = armar(); const h = t.original.hojas.find(x => x.nombre === "DIC26");
+  h.ponerLista(COL.quien, 2, 60, { rango: [["Ana"], ["ORGX"], ["Otro"], [""]], estricta: true });
+  eq("una lista tomada de unas celdas (no escrita a mano) también se lee", ver(t, { filas: [fila(1, { quien: "Organización", pago: "organizacion" })] }).ajustes, [{ quien: "ORGX" }]);
+}
+{
+  // Las listas que se copian de la fila de arriba (con el formato) y las de una solapa vacía.
+  const m = armar(); conListas(m, { desde: 2, hasta: 4 });   // solo en las filas con datos: las nuevas las reciben al copiar el formato
+  const r = cargar(m, { modo: "real", filas: [fila(1)] });
+  eq("las listas de la fila de arriba se tienen en cuenta (las nuevas las reciben al copiar el formato)", [r.ok, fila5(m)[0][11], fila5(m)[0][12]], [true, "Ana", "Si"]);
+  const e = armar(); conListas(e, { solapa: "ENE26", desde: 2, hasta: 50 });
+  const re = cargar(e, { modo: "real", solapa: "ENE26", filas: [fila(1, { fecha: "2026-01-10" })] });
+  eq("en una solapa vacía, las listas de la primera fila nueva", [re.ok, re.desde, e.valores(e.original, "ENE26")[1][11]], [true, 2, "Ana"]);
+}
+{
+  // Si Google corta a la mitad igual (una regla que no es una lista, un corte): se borra lo escrito y nunca quedan filas a medias.
+  const m = armar(); const h = conListas(m, { cuales: {} });
+  h.ponerLista(COL.quien, 2, 60, { otra: true, estricta: true });   // una regla que no es una lista (no se puede prever)
+  const antes = m.valores(m.original, "DIC26").slice(0, 4).map(f => f.slice(0, 14));
+  const r = cargar(m, { modo: "real", filas: [fila(1), fila(2)] });
+  const despues = m.valores(m.original, "DIC26");
+  eq("una regla que no se pudo prever: «lista», y las filas 6 y 7 quedan vacías (lo que alcanzó a escribir se borró)",
+    [r.ok, r.motivo, despues.slice(5, 7).every(f => f.slice(0, 15).every(x => x === "")), despues.slice(0, 4).map(f => f.slice(0, 14))], [false, "lista", true, antes]);
+  const c = armar(); c.fallas.escribirCol = COL.factura;
+  const rc = cargar(c, { modo: "real", filas: [fila(1), fila(2)] });
+  eq("un corte de Google a la mitad: «google», y tampoco quedan filas a medias", [rc.ok, rc.motivo, c.valores(c.original, "DIC26").slice(5, 7).every(f => f.slice(0, 15).every(x => x === ""))], [false, "google", true]);
+  eq("la vista de después no ve nada «parecido» (no quedó ninguna media fila)", (() => { c.fallas = {}; return ver(c, { filas: [fila(1), fila(2)] }).estados; })(), ["nueva", "nueva"]);
+}
+{
+  // En «prueba», lo mismo sobre la copia (la copia lleva las listas de la original).
+  const m = armar(); conListas(m);
+  const r = cargar(m, { modo: "prueba", filas: [fila(1, { quien: "Organización", pago: "organizacion" })] });
+  const copia = m.copias()[0];
+  eq("prueba con listas: la copia queda con la fila entera y la original sin tocar", [r.ok, m.valores(copia, "DIC26")[5][11], m.valores(copia, "DIC26")[5][12], m.valores(m.original, "DIC26").length], [true, "ORGX", "Si", 4]);
+}
+{
+  const m = armar();
+  eq("el dato de quién pagó, si viene, tiene que ser uno de los tres", [ver(m, { filas: [fila(1, { pago: "jefe" })] }).motivo, ver(m, { filas: [fila(1, { pago: "persona" })] }).ok], ["pedido", true]);
+  eq("sin listas en la planilla, todo se escribe como antes (nada que ajustar)", [ver(m, { filas: [fila(1)] }).ajustes, ver(m, { filas: [fila(1)] }).problemas], [[null], []]);
 }
 
 console.log(`${pass} pasaron, ${fail} fallaron`);

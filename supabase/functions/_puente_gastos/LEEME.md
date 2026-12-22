@@ -45,6 +45,15 @@ no se abre nunca); en modo **prueba** escribe solo en una copia, en `Registro �
 con algo escrito; no escribe Cuenta, Procesado, Cotización ni Subtotal ARS; deja una columna oculta al final («Toldot») con el ID del gasto, para no repetir una fila y para poder deshacer la carga. Está probado en
 `supabase/functions/_pruebas/puente_planilla.mjs`.
 
+## La versión 2 del puente: las listas desplegables de la planilla (22/12/2026)
+
+La primera carga de prueba (22/12) se cortó a la mitad: la planilla tiene listas desplegables estrictas («Quién pagó ?» solo acepta el nombre de la persona,
+la organización u «Otro»; «Factura», «Si» o «No» sin tilde…) y Toldot mandaba otra cosa. Google cortaba en esa columna y quedaban filas a medio escribir.
+La versión 2 escribe la opción de la lista que corresponde, revisa **todas** las filas antes de escribir (si algo no entra, no escribe nada y Toldot dice qué
+y en qué columna) y, si Google corta igual, borra lo que alcanzó a escribir. Toldot no deja cargar con un puente más viejo (dice «Falta pegar el puente nuevo»).
+Se actualiza como dice «Después» (pegar entero, Nueva versión); no pide permisos nuevos. Las copias de prueba hechas con el puente viejo se borran a mano en
+`Registro › Pruebas de Toldot`: la próxima carga de prueba hace una nueva.
+
 ## Si algo no anda
 
 - **El resumen de «Funciones de Supabase» dice «La dirección contestó una página…»** (o, en el detalle, `HTTP 401` y una dirección de `accounts.google.com`): la publicación pide iniciar sesión. Pasó en la primera instalación (2/12/2026): estaba en «Cualquier persona con cuenta de Google». Se arregla en

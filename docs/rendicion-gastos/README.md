@@ -248,8 +248,21 @@ planilla (por si alguien la editó) y se detiene si no la reconoce (solapa que n
   listas desplegables estrictas** («Rechazar entrada»), y Apps Script no deja escribir un valor que no esté en la lista: «Quién pagó ?» acepta solo el nombre de pila de la persona, la organización (su sigla) y
   «Otro» (Toldot mandaba el nombre entero); «Factura», «Si» y «No» **sin tilde** (Toldot manda «Sí»); «Moneda», solo ARS y USD; Tipo, Actividad y Forma de pago, sus listas. El error salió como «Google falló o
   tardó» y la carga no quedó anotada; al abrir de nuevo, las 12 filas salieron «Ya está» porque la copia ya tenía su fecha, monto y concepto. La planilla real no se tocó. Las pruebas no lo vieron porque la planilla
-  de mentira no tenía listas. **Falta:** arreglarlo (escribir lo que la lista acepta, revisar todas las filas antes de escribir y no dejar nunca una fila a medias), un puente nuevo que el usuario vuelva a pegar,
-  borrar esa copia de prueba y volver a probar.
+  de mentira no tenía listas. ~~**Falta:** arreglarlo…~~ **Arreglado el 22/12/2026 en la rama** (el usuario dijo «Arreglalo»), con el puente **versión 2**:
+  - **El puente** lee las listas de las columnas que llena (las de la fila de la que copia el formato y las de la primera fila nueva; escritas a mano o tomadas de
+    unas celdas) y escribe la opción que corresponde: sin mayúsculas ni tildes («Sí» → «Si»), la única que empieza igual («Comida» → «Comidas»), la moneda dicha
+    de otra forma («USD» → «U$S»). «¿Quién pagó?» con el dato nuevo `pago` que manda la app (persona, organización u otro): la persona → la opción con
+    cualquiera de sus nombres o su nombre de pila; la organización → una opción que se llame así o, si no, la **única** que no es la persona ni «Otro» (la sigla);
+    otra persona → «Otro», y si tenía nombre se suma «Pagó: nombre» a Observaciones. Si no hay una opción segura, no adivina: es un problema.
+  - **Revisa todas las filas antes de escribir** (también en todas las solapas de un viaje que cruza de mes): si una lista estricta no acepta algo, no escribe
+    nada y dice qué, en qué columna y qué acepta (motivo `lista`). Una lista que no es estricta («Mostrar advertencia») no frena.
+  - **Nunca deja filas a medias:** si Google corta igual (una regla que no es una lista, un corte), borra lo que alcanzó a escribir en esas filas, que estaban vacías.
+  - **La vista** muestra las filas ya ajustadas (lo que va a quedar), marca en rojo la celda que no entra (la fila dice «No entra»), lista los problemas y no deja
+    cargar. Con un puente de antes (sin `version: 2`), la función no muestra ni carga nada: «Falta pegar el puente nuevo de Google». La palabra `pedido` del puente
+    viejo ahora también tiene su texto.
+  - Pruebas: la planilla de mentira ahora tiene listas estrictas que cortan como Apps Script (`_pruebas/puente_planilla.mjs`); las nuevas fallan contra el código de antes.
+  **Falta:** el OK del usuario (con capturas) para pasarlo a `main`; después, que pegue el puente versión 2, borre la copia de prueba vieja de
+  «Registro › Pruebas de Toldot» y vuelva a probar.
 
 ### Viajes con varios destinos (28/11/2026; **llegó a `main` la noche del 28/11/2026**, junto con la etapa 2: ver el aviso de arriba, auditoría K7)
 

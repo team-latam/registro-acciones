@@ -215,9 +215,9 @@ const rpcsDeLaPlanilla = p => p.evaluate(() => window.__sb.escrituras.filter(e =
 
 /* ---------- La ventana: las filas a la vista, y recién después se escribe ---------- */
 const FILAS_ESPERADAS = [
-  { id: "pl1", fecha: "2026-11-29", concepto: "Taxi", actividad: "Visita", tipo: "Transporte", moneda: "USD", monto: 20, forma: "Efectivo", quien: "Ana Pérez", factura: "Sí", obs: "" },
-  { id: "pl2", fecha: "2026-11-30", concepto: "Hotel Rambla", actividad: "Visita", tipo: "Alojamiento", moneda: "USD", monto: 300, forma: "Tarjeta", quien: "Ana Pérez", factura: "Sí", obs: "Tarjeta terminada en 5555\nGasto en UY $ 12,000.-\nDos noches" },
-  { id: "pl3", fecha: "2026-12-01", concepto: "Cena con los directores", actividad: "Visita", tipo: "Comida", moneda: "USD", monto: 45.5, forma: "Tarjeta", quien: "Organización", factura: "Sí", obs: "Tarjeta terminada en 4821" },
+  { id: "pl1", fecha: "2026-11-29", concepto: "Taxi", actividad: "Visita", tipo: "Transporte", moneda: "USD", monto: 20, forma: "Efectivo", quien: "Ana Pérez", factura: "Sí", obs: "", pago: "persona" },
+  { id: "pl2", fecha: "2026-11-30", concepto: "Hotel Rambla", actividad: "Visita", tipo: "Alojamiento", moneda: "USD", monto: 300, forma: "Tarjeta", quien: "Ana Pérez", factura: "Sí", obs: "Tarjeta terminada en 5555\nGasto en UY $ 12,000.-\nDos noches", pago: "persona" },
+  { id: "pl3", fecha: "2026-12-01", concepto: "Cena con los directores", actividad: "Visita", tipo: "Comida", moneda: "USD", monto: 45.5, forma: "Tarjeta", quien: "Organización", factura: "Sí", obs: "Tarjeta terminada en 4821", pago: "organizacion" },
 ];
 {
   const { p, errores, llamadas } = await mundo(base({ aj: { activo: true, activo_desde: hace(20) } }));
@@ -285,6 +285,8 @@ const FILAS_ESPERADAS = [
     [{ listo: false, motivo: "permiso", solapa: "DIC26" }, "Falta un permiso: revisá que el puente de Google esté bien cargado."],
     [{ listo: false, motivo: "google", solapa: "DIC26" }, "Google falló o tardó. Probá de nuevo."],
     [{ listo: false, motivo: "sin-registro" }, "Falta cargar la carpeta «Registro» (Administración › Gastos › Copia a Drive)."],
+    [{ listo: false, motivo: "puente-viejo", solapa: "DIC26" }, "Falta pegar el puente nuevo de Google. Con el de antes, la carga puede quedar a medias."],
+    [{ listo: false, motivo: "pedido", solapa: "DIC26" }, "El puente de Google no entendió el pedido: hay que pegar el puente nuevo."],
   ];
   for(const [cuerpo, texto] of casos){
     const { p, llamadas } = await mundo(base({ aj: { activo: true, activo_desde: hace(20) } }), { resp: { vista: () => ({ cuerpo: { activo: true, modo: "prueba", ...cuerpo } }) } });
@@ -415,6 +417,63 @@ const FILAS_ESPERADAS = [
   await hasta(p, () => !document.querySelector(".gx-planilla .gx-pl-carga"));
   eq("deshacer desde la rendición: pide deshacer esa carga y avisa cuántas filas se borraron; la barra para probar vuelve", [llamadas, await p.evaluate(() => !!document.querySelector('.gx-planilla [data-action="cp-abrir"]'))], [[{ accion: "deshacer", carga: "ca1" }], true]);
   await p.close();
+}
+
+/* ---------- Las listas desplegables de la planilla (22/12/2026) ---------- */
+// La planilla de verdad tiene listas estrictas («¿Quién pagó?» solo acepta el nombre, la organización u «Otro»; «Factura», «Si» sin tilde). La función
+// (con el puente) devuelve las filas ya ajustadas y lo que no entra: la ventana lo muestra, marca la celda y no deja cargar.
+const CAB_REAL = CAB.map(c => c === "¿Quién pagó?" ? "Quién pagó ?" : c);
+function vistaConListas(c, { problema } = {}){
+  const v = vistaDe(c);
+  v.grupos.forEach(g => {
+    g.cabecera = CAB_REAL; g.columnas = COL; g.problemas = [];
+    g.filas.forEach((f, i) => { const x = c.filas.find(y => y.id === f.id);
+      f.celdas = celdasDe(CAB_REAL, COL, { ...x, quien: x.pago === "organizacion" ? "ORGX" : "Ana", factura: "Si", moneda: problema && x.id === "pl2" ? "UYU" : x.moneda }); });
+    if(problema && g.filas.some(f => f.id === "pl2")){
+      g.problemas = [{ campo: "moneda", valor: "UYU", opciones: ["ARS", "USD"], n: 1 }];
+      g.filas.find(f => f.id === "pl2").malas = ["moneda"];
+      v.resumen.problemas = 1;
+    }
+  });
+  return v;
+}
+{
+  const { p, errores, llamadas } = await mundo(base({ aj: { activo: true, activo_desde: hace(20) } }), { resp: { vista: c => ({ cuerpo: vistaConListas(c) }) } });
+  await abrirRendicion(p); await abrirVentana(p);
+  eq("las filas viajan con quién pagó sin palabras (persona u organización), para que el puente elija la opción de la lista", llamadas[0].filas.map(f => f.pago), ["persona", "persona", "organizacion"]);
+  eq("la ventana muestra lo que va a quedar en la planilla («Ana», «ORGX», «Si»), no lo que mandó la app", (await resumenFilas(p)).map(f => [f[10], f[11]]), [["Ana", "Si"], ["Ana", "Si"], ["ORGX", "Si"]]);
+  eq("una columna que en la planilla se llama distinto («Quién pagó ?») igual se reconoce (para la tarjeta del celular)", await p.evaluate(() => [...document.querySelectorAll('.gx-pl-tabla tbody tr:first-child td[data-k="quien"]')].map(td => td.dataset.th)), ["Quién pagó ?"]);
+  eq("sin problemas: se puede cargar, como siempre", [await p.evaluate(() => document.querySelector('[data-action="cp-cargar"]').disabled), await textoDe(p, ".gx-pl-problemas")], [false, []]);
+  eq("sin errores de página", errores, []);
+  await p.close();
+}
+{
+  const { p, errores, llamadas } = await mundo(base({ aj: { activo: true, activo_desde: hace(20) } }), { resp: { vista: c => ({ cuerpo: vistaConListas(c, { problema: true }) }) } });
+  await abrirRendicion(p); await abrirVentana(p);
+  eq("algo que la planilla no acepta: dice qué, en qué columna (con el nombre de la planilla) y qué acepta, y cómo arreglarlo", await textoDe(p, "#cargaPlanillaOverlay .gx-pl-problemas"),
+    ["La planilla no acepta «UYU» en «Moneda». Acepta: ARS, USD.Cambiá esos gastos en Toldot o sumá la opción a la lista de la planilla."]);
+  eq("la celda que no entra queda marcada, y su fila dice «No entra»", await p.evaluate(() => [[...document.querySelectorAll(".gx-pl-tabla td.mal")].map(td => [td.dataset.k, td.textContent]), [...document.querySelectorAll(".gx-pl-tabla td.est")].map(td => td.textContent.trim())]),
+    [[["moneda", "UYU"]], ["Nueva", "No entra", "Nueva"]]);
+  eq("el resumen dice que no se carga nada hasta arreglarlo, y el botón no se puede tocar", [(await textoDe(p, ".gx-pl-resumen"))[0], await p.evaluate(() => document.querySelector('[data-action="cp-cargar"]').disabled), await textoDe(p, ".gx-pista")],
+    ["No se carga nada hasta arreglar lo marcado.", true, []]);
+  await p.evaluate(() => document.querySelector('[data-action="cp-cargar"]').click()); await p.waitForTimeout(200);
+  eq("y aunque se fuerce el clic, no se pide cargar", llamadas.map(c => c.accion), ["vista"]);
+  eq("sin errores de página", errores, []);
+  await p.close();
+}
+{
+  // Si el problema aparece recién al cargar (la planilla cambió entre la vista y el clic): se dice qué, y no se escribió nada.
+  const { p } = await mundo(base({ aj: { activo: true, activo_desde: hace(20) } }), { resp: { cargar: () => ({ cuerpo: { activo: true, modo: "prueba", ok: false, motivo: "lista", solapa: "DIC26",
+    problemas: [{ campo: "quien", valor: "Organización", opciones: ["Ana", "Otro"], n: 2 }], cargas: [] } }) } });
+  await abrirRendicion(p); await abrirVentana(p);
+  await p.click('[data-action="cp-cargar"]'); await hasta(p, () => !!document.querySelector("#cargaPlanillaOverlay .form-error"));
+  eq("cargar con «lista»: dice qué no entra, en qué columna y qué acepta", await textoDe(p, "#cargaPlanillaOverlay .form-error"), ["La planilla no acepta «Organización» en «¿Quién pagó?». Acepta: Ana, Otro. (2 filas)"]);
+  await p.close();
+  const { p: p2 } = await mundo(base({ aj: { activo: true, activo_desde: hace(20) } }), { resp: { cargar: () => ({ cuerpo: { activo: true, modo: "prueba", ok: false, motivo: "lista", solapa: "DIC26", cargas: [] } }) } });
+  await abrirRendicion(p2); await abrirVentana(p2);
+  await p2.click('[data-action="cp-cargar"]'); await hasta(p2, () => !!document.querySelector("#cargaPlanillaOverlay .form-error"));
+  eq("«lista» sin detalle (una regla que no se pudo prever): lo dice, y que no se escribió nada", await textoDe(p2, "#cargaPlanillaOverlay .form-error"), ["La planilla no aceptó un dato (tiene reglas en sus columnas). No se escribió nada."]);
+  await p2.close();
 }
 
 /* ---------- Idiomas y celular ---------- */

@@ -1220,6 +1220,9 @@
   .gx-pl-tabla td.est{ white-space:nowrap; }
   .gx-pl-tabla tr:last-child td{ border-bottom:0; }
   .gx-pl-tabla tr.ya td:not(.est){ opacity:.55; }
+  .gx-pl-tabla td.mal{ background:var(--danger-bg); color:var(--danger-text); font-weight:700; box-shadow:inset 0 0 0 1px currentColor; border-radius:4px; }   /* lo que una lista de la planilla no acepta */
+  .gx-pl-problemas{ margin:0 0 8px; }
+  .gx-pl-problemas ul{ margin:4px 0 0; padding-inline-start:20px; }
   .gx-pl-resumen{ margin:0; }
   .gx-pl-resumen small{ color:var(--text-muted); }
   .gx-pl-carga{ display:flex; flex-wrap:wrap; gap:6px 14px; align-items:center; justify-content:space-between; border:1px solid var(--border); border-radius:var(--radius-sm); padding:8px 12px; margin-top:8px; background:var(--surface-soft); font-size:13.5px; }
@@ -26372,7 +26375,9 @@ function filasParaPlanilla(r){
       const obs = [g.formaPago === "tarjeta" && g.tarjeta ? `Tarjeta terminada en ${g.tarjeta}` : "", notaDeMoneda(g.moneda, g.monto, ren.moneda, ren.monto).replace(/[⁦-⁩]/g, ""),
         String(g.observaciones || "").trim()].filter(Boolean).join("\n");
       filas.push({ id: g.id, fecha: String(g.fecha), concepto: concepto.slice(0, 200), actividad, tipo: tipo.slice(0, 80), moneda: monedaDePlanilla(ren.moneda).slice(0, 8),
-        monto: Number(ren.monto), forma, quien: String(quien || "").slice(0, 200), factura: g.factura === false ? "No" : "Sí", obs: obs.slice(0, 1000) });
+        monto: Number(ren.monto), forma, quien: String(quien || "").slice(0, 200), factura: g.factura === false ? "No" : "Sí", obs: obs.slice(0, 1000),
+        // Quién pagó, sin palabras: con esto el puente elige la opción de la lista de «¿Quién pagó?» de la planilla (el nombre de la persona, la organización u «Otro»).
+        pago: g.pago === "organizacion" ? "organizacion" : g.pago === "otro" ? "otro" : "persona" });
     }
   });
   return { filas, sinDatos };
@@ -26383,7 +26388,11 @@ const NOMBRE_DE_COLUMNA_PLANILLA = { fecha: "Fecha", concepto: "Concepto", activ
 function textoDeProblemaDePlanilla(p, persona, plano){
   const e = plano ? x => String(x) : esc;   // `plano`: para un cartel que no es HTML
   const q = e(persona || ""), s = e(p.solapa || ""), lista = e((p.solapas || []).join(", ")), faltan = e((p.faltan || []).map(x => NOMBRE_DE_COLUMNA_PLANILLA[x] || x).join(", "));
+  if(p.motivo === "lista" && Array.isArray(p.problemas) && p.problemas.length) return textoDeProblemasDeLista(p.problemas, null, plano).join(" ");
   const m = ({
+    lista: t("La planilla no aceptó un dato (tiene reglas en sus columnas). No se escribió nada.","The spreadsheet didn't accept a value (its columns have rules). Nothing was written.","A planilha não aceitou um dado (as colunas têm regras). Nada foi escrito.","הגיליון לא קיבל ערך (יש כללים בעמודות שלו). שום דבר לא נכתב."),
+    pedido: t("El puente de Google no entendió el pedido: hay que pegar el puente nuevo.","The Google bridge didn't understand the request: the new bridge needs to be pasted in.","A ponte do Google não entendeu o pedido: é preciso colar a ponte nova.","הגשר של Google לא הבין את הבקשה: צריך להדביק את הגשר החדש."),
+    "puente-viejo": t("Falta pegar el puente nuevo de Google. Con el de antes, la carga puede quedar a medias.","The new Google bridge still needs to be pasted in. With the old one, the load can end up half done.","Falta colar a ponte nova do Google. Com a antiga, a carga pode ficar pela metade.","צריך עדיין להדביק את הגשר החדש של Google. עם הישן, הטעינה עלולה להיעצר באמצע."),
     "sin-planilla": t("No encontré la planilla «Rendición de gastos» de {p}.","I couldn't find {p}'s “Rendición de gastos” spreadsheet.","Não encontrei a planilha «Rendición de gastos» de {p}.","לא מצאתי את הגיליון «Rendición de gastos» של {p}.",{ p: q }),
     "sin-carpeta": t("No encontré la carpeta de {p} en «Registro».","I couldn't find {p}'s folder in “Registro”.","Não encontrei a pasta de {p} em «Registro».","לא מצאתי את התיקייה של {p} ב-«Registro».",{ p: q }),
     varias: t("Hay más de una planilla «Rendición de gastos» en la carpeta de {p}.","There's more than one “Rendición de gastos” spreadsheet in {p}'s folder.","Há mais de uma planilha «Rendición de gastos» na pasta de {p}.","יש יותר מגיליון «Rendición de gastos» אחד בתיקייה של {p}.",{ p: q }),
@@ -26404,6 +26413,17 @@ function textoDeProblemaDePlanilla(p, persona, plano){
     "sin-sesion": t("Venció tu sesión: volvé a entrar.","Your session expired: sign in again.","Sua sessão expirou: entre de novo.","תוקף ההתחברות פג: היכנסו שוב."),
   })[p.motivo];
   return m || t("Google falló o tardó. Probá de nuevo.","Google failed or was slow. Try again.","O Google falhou ou demorou. Tente de novo.","גוגל נכשלה או התעכבה. נסו שוב.");
+}
+// «La planilla no acepta «MX» en «Moneda». Acepta: ARS, USD.» — uno por problema. `cabecera` y `columnas` (de la vista) dan el nombre que la columna tiene en la planilla.
+function textoDeProblemasDeLista(problemas, g, plano){
+  const e = plano ? x => String(x) : esc;
+  return problemas.map(p => {
+    const col = g && g.columnas && g.columnas[p.campo] ? String(g.cabecera[g.columnas[p.campo] - 1] || "").trim() : "";
+    const vars = { v: e(p.valor), c: e(col || NOMBRE_DE_COLUMNA_PLANILLA[p.campo] || p.campo), o: e((p.opciones || []).join(", ")) };
+    return (p.opciones && p.opciones.length ? t("La planilla no acepta «{v}» en «{c}». Acepta: {o}.","The spreadsheet doesn't accept “{v}” in “{c}”. It accepts: {o}.","A planilha não aceita «{v}» em «{c}». Aceita: {o}.","הגיליון לא מקבל «{v}» ב-«{c}». הוא מקבל: {o}.",vars)
+      : t("La planilla no acepta «{v}» en «{c}».","The spreadsheet doesn't accept “{v}” in “{c}”.","A planilha não aceita «{v}» em «{c}».","הגיליון לא מקבל «{v}» ב-«{c}».",vars))
+      + (p.n > 1 ? " " + t("({n} filas)","({n} rows)","({n} linhas)","({n} שורות)",{ n: p.n }) : "");
+  });
 }
 const problemaDeErrorDePlanilla = err => ({ motivo: ["sin-puente", "no-admin", "sin-sesion"].includes(err && err.codigo) ? err.codigo : "google" });
 
@@ -26555,7 +26575,7 @@ async function pedirVistaDePlanilla(){
 }
 async function cargarAPlanilla(){
   const W = gastosPlanilla.ventana;
-  if(!W || W.escribiendo || !W.vista || W.hechas || !W.vista.resumen || !W.vista.resumen.nuevas) return;
+  if(!W || W.escribiendo || !W.vista || W.hechas || !W.vista.resumen || !W.vista.resumen.nuevas || W.vista.resumen.problemas) return;
   if(W.vista.modo === "real" && !await appConfirm(t("¿Cargar estas filas en la planilla de verdad? Después se pueden deshacer.","Load these rows into the real spreadsheet? You can undo it afterwards.","Carregar estas linhas na planilha de verdade? Depois dá para desfazer.","לטעון את השורות האלה לגיליון האמיתי? אפשר לבטל אחר כך."), { okLabel: t("Cargar","Load","Carregar","טעינה") })) return;
   if(gastosPlanilla.ventana !== W) return;
   W.escribiendo = true; W.problema = null; renderPlanilla();
@@ -26564,7 +26584,7 @@ async function cargarAPlanilla(){
     if(gastosPlanilla.ventana !== W) return;
     const hechas = Array.isArray(x.cargas) ? x.cargas : [];
     if(x.estado === "cargado"){ W.ok = true; W.hechas = hechas; W.saltadas = x.saltadas || 0; }
-    else{ if(hechas.length) W.hechas = hechas; W.problema = { motivo: x.estado === "apagado" ? "apagado" : x.motivo || "google", solapa: x.solapa, solapas: x.solapas, faltan: x.faltan }; }
+    else{ if(hechas.length) W.hechas = hechas; W.problema = { motivo: x.estado === "apagado" ? "apagado" : x.motivo || "google", solapa: x.solapa, solapas: x.solapas, faltan: x.faltan, problemas: x.problemas }; }
   }catch(err){
     console.error("No se pudo cargar a la planilla:", err);
     if(gastosPlanilla.ventana !== W) return;
@@ -26607,12 +26627,18 @@ const COLUMNAS_SIN_VISTA = new Set(["cuenta", "procesado"]);
 function renderGrupoDePlanilla(g){
   const ver = i => !(COLUMNAS_SIN_VISTA.has(String(g.cabecera[i] || "").trim().toLowerCase()) && g.filas.every(f => !f.celdas[i]));
   const encabezado = g.cabecera.map((c, i) => ver(i) ? `<th scope="col">${esc(c)}</th>` : "").join("");
+  // Qué dato va en cada columna: lo dice la función (por el título que tenga en la planilla, «Quién pagó ?» incluido); si no, por el título.
+  const campoDe = {}; Object.entries(g.columnas || {}).forEach(([k, col]) => { campoDe[col - 1] = k; });
+  const claveDe = i => campoDe[i] || claveDeColumna(g.cabecera[i]);
+  const problemas = Array.isArray(g.problemas) ? g.problemas : [];
   const filas = g.filas.map(f => {
-    const [txt, cls] = nombreDeEstadoDeFila(f.estado), expl = explicacionDeEstadoDeFila(f.estado);
-    const celdas = f.celdas.map((c, i) => !ver(i) ? "" : `<td data-th="${esc(g.cabecera[i] || "")}" data-k="${claveDeColumna(g.cabecera[i])}" class="${c === "" ? "vacio" : /^-?[\d,]+\.\d\d$/.test(c) ? "n" : c.length <= 16 && !/\s/.test(c) ? "c" : ""}">${esc(c)}</td>`).join("");
+    const malas = new Set(f.malas || []), [txt, cls] = malas.size ? [t("No entra","Doesn't fit","Não entra","לא נכנסת"), "mal"] : nombreDeEstadoDeFila(f.estado);
+    const expl = malas.size ? t("La planilla no acepta un dato de esta fila (el marcado).","The spreadsheet doesn't accept a value in this row (the highlighted one).","A planilha não aceita um dado desta linha (o marcado).","הגיליון לא מקבל ערך בשורה הזו (המסומן).") : explicacionDeEstadoDeFila(f.estado);
+    const celdas = f.celdas.map((c, i) => !ver(i) ? "" : `<td data-th="${esc(g.cabecera[i] || "")}" data-k="${claveDe(i)}" class="${[c === "" ? "vacio" : /^-?[\d,]+\.\d\d$/.test(c) ? "n" : c.length <= 16 && !/\s/.test(c) ? "c" : "", malas.has(claveDe(i)) ? "mal" : ""].filter(Boolean).join(" ")}">${esc(c)}</td>`).join("");
     return `<tr class="${f.estado === "nueva" ? "" : "ya"}"><td class="est" data-th="${esc(t("Estado","Status","Estado","סטטוס"))}"><span class="gx-chip gx-${cls}"${expl ? ` title="${esc(expl)}"` : ""}>${esc(txt)}</span></td>${celdas}</tr>`;
   }).join("");
   return `<div class="gx-pl-grupo"><h3 class="admin-h3 gx-pl-tit">${t("Solapa {s}","Tab {s}","Aba {s}","לשונית {s}",{ s: esc(g.solapa) })} <small>${esc(g.copia === "se-crea" || g.copia === "existe" ? t("copia de prueba de «{n}»","test copy of “{n}”","cópia de teste de «{n}»","העתק ניסיון של «{n}»",{ n: g.planilla }) : g.planilla)} · ${t("seguiría en la fila {n}","it would continue at row {n}","continuaria na linha {n}","יימשך בשורה {n}",{ n: g.desde })}</small></h3>
+    ${problemas.length ? `<div class="form-error gx-pl-problemas" role="alert"><ul>${textoDeProblemasDeLista(problemas, g).map(x => `<li>${x}</li>`).join("")}</ul>${esc(t("Cambiá esos gastos en Toldot o sumá la opción a la lista de la planilla.","Change those expenses in Toldot or add the option to the spreadsheet's list.","Mude essas despesas no Toldot ou some a opção à lista da planilha.","שנו את ההוצאות האלה ב-Toldot או הוסיפו את האפשרות לרשימה בגיליון."))}</div>` : ""}
     <div class="gx-pl-tabla" tabindex="0" role="region" aria-label="${esc(t("Filas de la solapa {s}","Rows of the {s} tab","Linhas da aba {s}","שורות הלשונית {s}",{ s: g.solapa }))}"><table><thead><tr><th scope="col"><span class="solo-lector">${esc(t("Estado","Status","Estado","סטטוס"))}</span></th>${encabezado}</tr></thead><tbody>${filas}</tbody></table></div></div>`;
 }
 // La ventana se vuelve a dibujar entera cuando llegan las filas o cambia algo: el foco tiene que quedar en el mismo botón
@@ -26655,11 +26681,12 @@ function renderPlanilla(){
     }
     cuerpo.push(`<div class="gx-pl-grupos">${v.grupos.map(renderGrupoDePlanilla).join("")}</div>`);
     const tot = Object.entries(v.resumen.totales || {}).map(([m, n]) => `${monedaDePlanilla(m)} ${numContable(n)}`).join(" · ");
-    cuerpo.push(`<p class="gx-pl-resumen"><b>${esc(v.resumen.nuevas ? nDe(v.resumen.nuevas, t("Se carga 1 fila","1 row will be loaded","Será carregada 1 linha","תיטען שורה אחת"), t("Se cargan {n} filas","{n} rows will be loaded","Serão carregadas {n} linhas","ייטענו {n} שורות",{ n: v.resumen.nuevas })) : t("No hay filas nuevas para cargar","No new rows to load","Não há linhas novas para carregar","אין שורות חדשות לטעינה"))}</b>${tot ? ` · <span dir="ltr">${esc(tot)}</span>` : ""}
+    if(v.resumen.problemas) cuerpo.push(`<p class="gx-pl-resumen" role="status"><b>${esc(t("No se carga nada hasta arreglar lo marcado.","Nothing is loaded until what's highlighted is fixed.","Nada é carregado até corrigir o que está marcado.","שום דבר לא נטען עד שיתוקן מה שמסומן."))}</b></p>`);
+    else cuerpo.push(`<p class="gx-pl-resumen"><b>${esc(v.resumen.nuevas ? nDe(v.resumen.nuevas, t("Se carga 1 fila","1 row will be loaded","Será carregada 1 linha","תיטען שורה אחת"), t("Se cargan {n} filas","{n} rows will be loaded","Serão carregadas {n} linhas","ייטענו {n} שורות",{ n: v.resumen.nuevas })) : t("No hay filas nuevas para cargar","No new rows to load","Não há linhas novas para carregar","אין שורות חדשות לטעינה"))}</b>${tot ? ` · <span dir="ltr">${esc(tot)}</span>` : ""}
       ${v.resumen.repetidas ? `<br><small>${esc(nDe(v.resumen.repetidas, t("1 ya estaba y no se escribe.","1 was already there and isn't written.","1 já estava e não é escrita.","אחת כבר הייתה ולא נכתבת."), t("{n} ya estaban y no se escriben.","{n} were already there and aren't written.","{n} já estavam e não são escritas.","{n} כבר היו ולא נכתבות.",{ n: v.resumen.repetidas })))}</small>` : ""}</p>
       <p class="gx-pista">${t("No se escribe nada hasta que toques el botón.","Nothing is written until you tap the button.","Nada é escrito até você tocar no botão.","שום דבר לא נכתב עד שתלחצו על הכפתור.")}</p>`);
   }
-  const puedeCargar = !!(v && !hechas && v.activo && v.resumen && v.resumen.nuevas && !W.escribiendo && !W.cargando);
+  const puedeCargar = !!(v && !hechas && v.activo && v.resumen && v.resumen.nuevas && !v.resumen.problemas && !W.escribiendo && !W.cargando);
   const etiqueta = W.escribiendo ? t("Cargando…","Loading…","Carregando…","טוען…") : modo === "real" ? t("Cargar en la planilla","Load into the spreadsheet","Carregar na planilha","טעינה לגיליון") : t("Cargar en la copia de prueba","Load into the test copy","Carregar na cópia de teste","טעינה להעתק הניסיון");
   planillaBody.innerHTML = `<button type="button" class="close" data-action="cp-cerrar" aria-label="${esc(t("Cerrar","Close","Fechar","סגירה"))}">✕</button>
     <h2 id="cargaPlanillaTitle" class="admin-h2">${t("Cargar a la planilla","Load to the spreadsheet","Carregar na planilha","טעינה לגיליון")} ${chipModo}</h2>
