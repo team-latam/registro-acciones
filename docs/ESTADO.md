@@ -92,8 +92,9 @@ la copia a Drive no podía subir archivos. **Instalado y andando desde el 2/12/2
 **La carga a la planilla (etapa 3), decidida el 2/12/2026; construida y pasada a `main` el 3/12 (con el OK del usuario, tras ver las capturas).** El usuario eligió la opción A: la planilla «Rendición de gastos» de cada persona, empezando con una copia de prueba y mostrando las filas exactas
 antes de escribir; la planilla de sueldos de esa carpeta no se toca. Se le mostró una maqueta (6 capturas, datos inventados). El 3/12 contestó los detalles (Cuenta, Cotización y Subtotal ARS vacías; columna oculta con el id del gasto; la copia de prueba en «Registro › Pruebas de Toldot») y se empezó a construir en la rama; qué se
 propuso y cómo quedó, en la sección «Etapa 3» de `docs/rendicion-gastos/README.md`. Fue como todo Gastos: rama, capturas y OK del usuario antes de `main`. ~~Falta que el usuario vuelva a pegar el `puente.gs` nuevo~~
-**Hecho el 22/12/2026:** el usuario lo actualizó desde el iPhone y el iPad (el 22/12 se lo volvimos a pasar entero en el chat; el editor de Apps Script no deja «seleccionar todo» en el iPhone ni en el iPad) y la primera vista
-«Así se cargaría» anduvo: leyó su planilla de verdad y reconoció como «Ya está» las 12 filas de su rutina de noviembre, que ya estaban cargadas. Falta la primera carga de prueba con filas nuevas y, con su OK, pasar a la real.
+**Hecho el 22/12/2026:** el usuario lo actualizó desde el iPhone y el iPad (el 22/12 se lo volvimos a pasar entero en el chat; el editor de Apps Script no deja «seleccionar todo» en el iPhone ni en el iPad) y el puente ya lee
+las planillas. **Pero la primera carga de prueba se cortó a la mitad:** las columnas de su planilla tienen listas desplegables estrictas («Quién pagó ?», «Factura» con «Si» sin tilde, «Moneda»…) y Toldot mandaba
+valores que no están en la lista. Detalle y lo que falta, en `docs/rendicion-gastos/README.md` (Etapa 3).
 
 **Lo que tiene que hacer el usuario para que Drive empiece a copiar:** (1) pegar el link de la carpeta «Registro» en Administración › Gastos › Copia a Drive y tocar «Comprobar»; (2) mirar «Así se copiaría» con
 gastos de verdad; (3) prender el interruptor (viene apagado; con él apagado no se copia nada). La llave de la cuenta de Gastos (`GOOGLE_CUENTA_GASTOS`) ya se cargó el 28/11. **Conviene hacerlo recién cuando K1 esté

@@ -243,8 +243,13 @@ planilla (por si alguien la editó) y se detiene si no la reconoce (solapa que n
   OK pasar a la planilla real. «Procesado» sigue vacía (el usuario no contestó).
 - **El puente, actualizado el 22/12/2026** (el usuario preguntó por qué la carga «no le pasaba de forma correcta»; el código nuevo ya estaba pegado en su editor, pero no se sabe si se había publicado la versión nueva). Con el puente viejo, la vista dice solo «Google falló o tardó»
   (el puente viejo contesta `pedido` a las acciones de la planilla, y la app no tiene un texto para eso). Lo actualizó desde el iPhone y el iPad: el editor de Apps Script no deja «seleccionar todo» en el iPhone ni en el iPad, así que
-  para el teléfono se le propuso un archivo nuevo (＋ › Secuencia de comandos), pegar ahí y eliminar «Código.gs» desde su menú ⋮. La primera vista anduvo con su rutina de noviembre: las 12 filas salieron «Ya está»
-  (la planilla ya las tenía, cargadas antes a mano o con la skill), así que no había nada nuevo para cargar. **Falta:** la primera carga de prueba con filas nuevas y, con su OK, pasar a la real.
+  para el teléfono se le propuso un archivo nuevo (＋ › Secuencia de comandos), pegar ahí y eliminar «Código.gs» desde su menú ⋮. **La primera carga de prueba (su rutina de noviembre) se cortó a la mitad:**
+  el puente creó la copia en «Pruebas de Toldot» y escribió Fecha, Concepto, Actividad, Tipo, Moneda, Monto y Forma de pago de las 12 filas, y se frenó en «Quién pagó ?». **Las columnas de su planilla tienen
+  listas desplegables estrictas** («Rechazar entrada»), y Apps Script no deja escribir un valor que no esté en la lista: «Quién pagó ?» acepta solo el nombre de pila de la persona, la organización (su sigla) y
+  «Otro» (Toldot mandaba el nombre entero); «Factura», «Si» y «No» **sin tilde** (Toldot manda «Sí»); «Moneda», solo ARS y USD; Tipo, Actividad y Forma de pago, sus listas. El error salió como «Google falló o
+  tardó» y la carga no quedó anotada; al abrir de nuevo, las 12 filas salieron «Ya está» porque la copia ya tenía su fecha, monto y concepto. La planilla real no se tocó. Las pruebas no lo vieron porque la planilla
+  de mentira no tenía listas. **Falta:** arreglarlo (escribir lo que la lista acepta, revisar todas las filas antes de escribir y no dejar nunca una fila a medias), un puente nuevo que el usuario vuelva a pegar,
+  borrar esa copia de prueba y volver a probar.
 
 ### Viajes con varios destinos (28/11/2026; **llegó a `main` la noche del 28/11/2026**, junto con la etapa 2: ver el aviso de arriba, auditoría K7)
 
